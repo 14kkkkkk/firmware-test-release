@@ -1,0 +1,96 @@
+{
+  "artifact": "bmc-wrapper-scenario",
+  "schema_version": "1",
+  "owner": "hardware-runtime-operator",
+  "validator": "tests/test_bmc_wrapper_contract.py",
+  "required": [
+    "schema_version",
+    "scenario_id",
+    "subcommand",
+    "selected_transport",
+    "bmc_type"
+  ],
+  "allowed_subcommands": [
+    "preflight",
+    "power-status",
+    "cleanup",
+    "forced-poweroff-finalize"
+  ],
+  "allowed_selected_transports": [
+    "bmc",
+    "mock"
+  ],
+  "allowed_bmc_types": [
+    "mock-bmc"
+  ],
+  "allowed_success_markers": [],
+  "allowed_failure_markers": [
+    "sensitive_output_seen",
+    "readiness_timeout_seen",
+    "flash_error_seen",
+    "power_error_seen",
+    "upload_error_seen",
+    "console_error_seen",
+    "cleanup_error_seen"
+  ],
+  "result_fields_by_subcommand": {
+    "preflight": [],
+    "power-status": [
+      "power_status"
+    ],
+    "cleanup": [],
+    "forced-poweroff-finalize": [
+      "cleanup_status",
+      "power_status",
+      "accepted_by_policy",
+      "policy_ref"
+    ]
+  },
+  "facts_fields_by_subcommand": {
+    "preflight": [],
+    "power-status": [
+      "power_status"
+    ],
+    "cleanup": [],
+    "forced-poweroff-finalize": []
+  },
+  "forbidden_fields": [
+    "host",
+    "hostname",
+    "ip",
+    "username",
+    "password",
+    "token",
+    "credential",
+    "credential_ref",
+    "private_key",
+    "raw_log_path",
+    "readiness_evidence"
+  ],
+  "controlled_input_modes": [
+    "scenario_fixture_path"
+  ],
+  "versioned_extension_requires": [
+    "schema_version_or_mode",
+    "fixtures",
+    "tests",
+    "consumer_migration_notes",
+    "risk_review"
+  ],
+  "versioned_extension_areas": [
+    "input_modes",
+    "refs",
+    "result_allowlists",
+    "envelope_fields",
+    "markers",
+    "bmc_types",
+    "exit_codes",
+    "output_fields",
+    "artifact_writing"
+  ],
+  "notes": [
+    "This schema validates deterministic mock wrapper scenarios only.",
+    "Mock scenarios are not BMC readiness evidence and must not contain real endpoint, credential, log path, or readiness evidence fields.",
+    "First-version wrapper input is controlled by scenario_fixture_path only; any new input mode, ref, marker, BMC type, result allowlist, output field, exit code, envelope field, or artifact writing capability requires a new schema version or mode plus fixtures, tests, consumer migration notes, and risk review."
+  ]
+}

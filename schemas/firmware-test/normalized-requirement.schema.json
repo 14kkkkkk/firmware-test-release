@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "artifact": "normalized-requirement",
+  "path": ".omx/firmware-test/normalized-requirement.json",
+  "owner": "requirement-planner",
+  "validator": "scripts/lib/firmware_artifact_validator.py",
+  "required": [
+    "schema_version",
+    "workflow_hint",
+    "normalized_requirement",
+    "uncertainties",
+    "user_confirmation_required"
+  ],
+  "allowed_workflow_hints": [
+    "ddr-stream",
+    "auto-reboot",
+    "dut-safe-poweroff",
+    "result-visualization",
+    "board-farm-resource",
+    "unknown"
+  ],
+  "notes": [
+    "This artifact is planning-safe and must not contain credentials or real transport endpoints.",
+    "Unknown or incomplete workflow hints produce clarification instead of hardware execution."
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "task_id": "01",
+  "transport_type": "raspberry_pi",
+  "logical_board": "board-A",
+  "board_farm_tags": ["d3000", "raspberry_pi"],
+  "firmware": {
+    "needs_flash": true,
+    "image_path": "/path/to/firmware.bin"
+  },
+  "node_topology_path": ".omx/ddr-stream/tasks/task-01/node-topology.json",
+  "rounds_spec_path": ".omx/ddr-stream/tasks/task-01/rounds_spec.json",
+  "runtime_settings": {
+    "LOGIN_PROMPT": "ft login:",
+    "LOGIN_SUCCESS_KEYWORD": "Welcome",
+    "SERIAL_MAX_WAIT": 600
+  }
+}

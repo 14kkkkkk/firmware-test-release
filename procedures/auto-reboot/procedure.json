@@ -1,0 +1,51 @@
+{
+  "schema_version": 2,
+  "id": "auto-reboot",
+  "workflow": "auto-reboot",
+  "test_name": "Automatic reboot stability",
+  "description": "Repeat a transport-neutral warm or cold reboot and retain per-step evidence.",
+  "lifecycle_contract": "external",
+  "requires": [],
+  "parameters": {
+    "rounds": {
+      "type": "integer",
+      "required": true,
+      "description": "Number of reboot rounds"
+    },
+    "reboot_mode": {
+      "type": "string",
+      "default": "cold",
+      "enum": [
+        "warm",
+        "cold"
+      ]
+    },
+    "boot_timeout_seconds": {
+      "type": "integer",
+      "default": 600
+    },
+    "round_timeout_seconds": {
+      "type": "integer",
+      "default": 720
+    }
+  },
+  "boot_interactions": [],
+  "steps": [
+    {
+      "id": "reboot-rounds",
+      "action": "repeat",
+      "count": "${parameters.rounds}",
+      "continue_on_failure": true,
+      "steps": [
+        {
+          "id": "reboot",
+          "action": "reboot",
+          "mode": "${parameters.reboot_mode}",
+          "boot_timeout_seconds": "${parameters.boot_timeout_seconds}",
+          "boot_log": "${workdir}/boot-${iteration}.log",
+          "timeout_seconds": "${parameters.round_timeout_seconds}"
+        }
+      ]
+    }
+  ]
+}

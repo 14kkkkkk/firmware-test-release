@@ -1,0 +1,10 @@
+{
+  "tag": "v0.3",
+  "commit": "f6ff8bd22a0fd3a677d2c615759a14c579d65c6d",
+  "date": "2026-08-27",
+  "procedures": [
+    "auto-reboot",
+    "ddr-stream",
+    "os-command-check"
+  ]
+}

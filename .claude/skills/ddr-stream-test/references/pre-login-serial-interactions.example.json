@@ -1,0 +1,18 @@
+{
+  "runtime_settings": {
+    "pre_login_serial_interactions": [
+      {
+        "wait_for": "input dmm freq",
+        "send": "800",
+        "send_enter": true,
+        "timeout_seconds": 60
+      },
+      {
+        "wait_for": "reset tRFCmin(ps)",
+        "send": "550000",
+        "send_enter": true,
+        "timeout_seconds": 60
+      }
+    ]
+  }
+}

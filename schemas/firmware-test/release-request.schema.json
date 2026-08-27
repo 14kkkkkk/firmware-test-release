@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "artifact": "release-request",
+  "path": ".omx/<workflow>/task-runs/<run-id>/release-requests/<logical-board>.json",
+  "owner": "hardware-runtime-operator",
+  "validator": "scripts/lib/firmware_artifact_validator.py",
+  "required": [
+    "schema_version",
+    "workflow",
+    "logical_board",
+    "task_id",
+    "requester_id",
+    "selected_transport",
+    "safe_shutdown",
+    "cleanup",
+    "release_status"
+  ],
+  "allowed_release_status": [
+    "pending",
+    "blocked",
+    "released",
+    "release_failed",
+    "release_mcp_failed"
+  ],
+  "allowed_selected_transport": [
+    "raspberry_pi",
+    "bmc"
+  ],
+  "allowed_safe_shutdown_status": [
+    "success",
+    "failed",
+    "forced_poweroff_success"
+  ],
+  "allowed_cleanup_status": [
+    "success",
+    "failed"
+  ],
+  "optional_safe_shutdown_fields": [
+    "reason",
+    "accepted_by_policy",
+    "policy_ref"
+  ],
+  "optional_cleanup_fields": [
+    "reason"
+  ],
+  "success_rule": "Release status may be released only when cleanup.status is success and either safe_shutdown.status is success, or selected_transport is bmc with safe_shutdown.status forced_poweroff_success, safe_shutdown.accepted_by_policy as JSON boolean true, and a non-empty safe_shutdown.policy_ref.",
+  "notes": [
+    "Safe shutdown failure blocks successful release reporting unless an adapter-supported forced poweroff release rule applies.",
+    "Phase 4B only the BMC adapter supports released status through accepted forced_poweroff_success.",
+    "Raspberry Pi release still requires safe_shutdown.status success.",
+    "Cleanup failure blocks successful release reporting independently of safe_shutdown or forced_poweroff status.",
+    "accepted_by_policy and policy_ref are only required for released forced_poweroff_success; non-released requests may record incomplete or rejected policy evidence."
+  ]
+}

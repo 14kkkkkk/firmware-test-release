@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "execution_mode": "multi_machine_parallel",
+  "logical_boards": [
+    {
+      "logical_id": "board-A",
+      "board_farm_tags": ["d3000", "raspberry_pi"]
+    },
+    {
+      "logical_id": "board-B",
+      "board_farm_tags": ["d3000", "raspberry_pi"]
+    }
+  ],
+  "tasks": [
+    {
+      "task_card_path": ".omx/auto-reboot/tasks/01.json",
+      "logical_board": "board-A"
+    },
+    {
+      "task_card_path": ".omx/auto-reboot/tasks/02.json",
+      "logical_board": "board-B"
+    },
+    {
+      "task_card_path": ".omx/auto-reboot/tasks/03.json",
+      "logical_board": "board-A"
+    }
+  ],
+  "allocation_policy": {
+    "wait_timeout_seconds": 28800,
+    "fail_fast": false,
+    "require_allocation_confirmation": false
+  },
+  "analysis_policy": {
+    "run_llm_after_all_tests": true,
+    "save_full_serial_log": true
+  }
+}

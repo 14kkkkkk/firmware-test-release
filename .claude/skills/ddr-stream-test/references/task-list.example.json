@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "execution_mode": "single_machine_sequential",
+  "tasks": [
+    {
+      "task_card_path": ".omx/ddr-stream/tasks/task-01/task-card.json"
+    },
+    {
+      "task_card_path": ".omx/ddr-stream/tasks/task-02/task-card.json"
+    }
+  ]
+}

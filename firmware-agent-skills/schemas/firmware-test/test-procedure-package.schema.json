@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "artifact": "test-procedure-package",
+  "path": ".omx/<workflow>/test-procedure-package.json",
+  "owner": "runtime-contract-planner",
+  "validator": "scripts/lib/firmware_artifact_validator.py",
+  "required": [
+    "schema_version",
+    "workflow",
+    "test_name",
+    "test_inputs",
+    "command_sequence",
+    "result_artifact",
+    "pass_fail_criteria",
+    "lifecycle_contract",
+    "selected_transport_ref",
+    "readiness_artifacts"
+  ],
+  "current_package_version": 2,
+  "supported_package_versions": [
+    1,
+    2
+  ],
+  "required_v2": [
+    "schema_version",
+    "id",
+    "workflow",
+    "test_name",
+    "lifecycle_contract",
+    "requires",
+    "parameters",
+    "boot_interactions",
+    "steps"
+  ],
+  "allowed_v2_actions": [
+    "assert",
+    "exec",
+    "host-exec",
+    "pull",
+    "push",
+    "reboot",
+    "repeat",
+    "serial-interact",
+    "sleep"
+  ],
+  "allowed_lifecycle_contract": [
+    "external"
+  ],
+  "forbidden_lifecycle_fields": [
+    "flashing",
+    "flash",
+    "power_on_login",
+    "board_farm_release",
+    "safe_shutdown",
+    "cleanup",
+    "selected_transport",
+    "transport_type",
+    "endpoints",
+    "credentials",
+    "machine_credentials"
+  ],
+  "notes": [
+    "This artifact is the minimal package a new test procedure skill must produce or consume.",
+    "Hardware lifecycle remains outside the test procedure package.",
+    "Version 1 packages remain validation-only compatibility artifacts.",
+    "Version 2 packages are executable by scripts/procedure-runner.py and declare capabilities, parameters, pre-ready serial interactions, and test-specific steps.",
+    "Version 2 packages never carry selected transport, endpoints, credentials, flashing, final shutdown, cleanup, or release operations."
+  ]
+}

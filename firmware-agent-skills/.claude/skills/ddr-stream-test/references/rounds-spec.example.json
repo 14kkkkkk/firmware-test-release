@@ -1,0 +1,77 @@
+{
+  "binary_path": "ddr_testfile/stream-test.elf",
+  "results_dir_name": "results",
+  "background": {
+    "mode": "none"
+  },
+  "chart": {
+    "x_axis": "OMP_NUM_THREADS",
+    "y_metric": "Triad_bandwidth"
+  },
+  "affinity_list": "0;0-3;0-7",
+  "rounds": [
+    {
+      "name": "cpu-0",
+      "series": "progressive",
+      "affinity": "0",
+      "omp_num_threads": 1,
+      "background": false
+    },
+    {
+      "name": "cpu-0-3",
+      "series": "progressive",
+      "affinity": "0-3",
+      "omp_num_threads": 4,
+      "background": false
+    },
+    {
+      "name": "cpu-0-7",
+      "series": "progressive",
+      "affinity": "0-7",
+      "omp_num_threads": 8,
+      "background": false
+    }
+  ],
+  "metrics": [
+    {
+      "name": "Copy_bandwidth",
+      "keyword": "Copy:",
+      "value_position": "after",
+      "unit": "MB/s",
+      "extraction": {
+        "method": "offset",
+        "offset": 1
+      }
+    },
+    {
+      "name": "Scale_bandwidth",
+      "keyword": "Scale:",
+      "value_position": "after",
+      "unit": "MB/s",
+      "extraction": {
+        "method": "offset",
+        "offset": 1
+      }
+    },
+    {
+      "name": "Add_bandwidth",
+      "keyword": "Add:",
+      "value_position": "after",
+      "unit": "MB/s",
+      "extraction": {
+        "method": "offset",
+        "offset": 1
+      }
+    },
+    {
+      "name": "Triad_bandwidth",
+      "keyword": "Triad:",
+      "value_position": "after",
+      "unit": "MB/s",
+      "extraction": {
+        "method": "offset",
+        "offset": 1
+      }
+    }
+  ]
+}

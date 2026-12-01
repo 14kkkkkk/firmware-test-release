@@ -1,0 +1,42 @@
+{
+  "schema_version": 2,
+  "id": "ddr-stream",
+  "workflow": "ddr-stream",
+  "test_name": "DDR Stream",
+  "description": "Run the existing DDR-specific algorithm under the common procedure and DUT contracts.",
+  "lifecycle_contract": "external",
+  "requires": [
+    "os.exec",
+    "file.push",
+    "file.pull"
+  ],
+  "parameters": {
+    "node_topology": {
+      "type": "path",
+      "required": true
+    },
+    "rounds_spec": {
+      "type": "path",
+      "required": true
+    },
+    "timeout_seconds": {
+      "type": "integer",
+      "default": 7200
+    }
+  },
+  "boot_interactions": [],
+  "steps": [
+    {
+      "id": "run-ddr",
+      "action": "host-exec",
+      "argv": [
+        "bash",
+        "${project_root}/scripts/ddr-stream-test.sh",
+        "${parameters.node_topology}",
+        "${parameters.rounds_spec}",
+        "${config}"
+      ],
+      "timeout_seconds": "${parameters.timeout_seconds}"
+    }
+  ]
+}

@@ -1,0 +1,149 @@
+{
+  "name": "firmware-test-agent",
+  "displayName": "Firmware Test Agent",
+  "description": "VS Code 插件 — OpenCode 驱动的固件测试对话界面",
+  "version": "2.0.0",
+  "publisher": "firmware-team",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/14kkkkkk/firmware-test-plugin.git"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Testing",
+    "Other"
+  ],
+  "activationEvents": [
+    "onView:firmwareTestAgent.mainView"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "firmwareTestAgent.openChat",
+        "title": "打开对话框",
+        "category": "Firmware Test Agent",
+        "icon": "$(comment-discussion)"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "firmware-test-agent",
+          "title": "Firmware Test Agent",
+          "icon": "$(beaker)"
+        }
+      ]
+    },
+    "views": {
+      "firmware-test-agent": [
+        {
+          "type": "webview",
+          "id": "firmwareTestAgent.mainView",
+          "name": "智能体"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "firmwareTestAgent.openChat",
+          "when": "view == firmwareTestAgent.mainView",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Firmware Test Agent",
+      "properties": {
+        "firmwareTestAgent.opencode.cliPath": {
+          "type": "string",
+          "default": "opencode",
+          "description": "OpenCode CLI 路径，用于启动本地服务"
+        },
+        "firmwareTestAgent.opencode.serverMode": {
+          "type": "string",
+          "default": "managed",
+          "enum": [
+            "managed",
+            "external"
+          ],
+          "enumDescriptions": [
+            "由插件启动并管理本地 OpenCode 服务",
+            "连接到已经运行的 OpenCode 服务"
+          ],
+          "description": "OpenCode 服务运行方式"
+        },
+        "firmwareTestAgent.opencode.serverUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:4096",
+          "description": "external 模式下的 OpenCode 服务 URL"
+        },
+        "firmwareTestAgent.opencode.model": {
+          "type": "string",
+          "default": "",
+          "description": "可选模型，格式为 provider/model；留空时使用 OpenCode 配置"
+        },
+        "firmwareTestAgent.opencode.agent": {
+          "type": "string",
+          "default": "build",
+          "description": "OpenCode 主代理名称"
+        },
+        "firmwareTestAgent.opencode.permissionProfile": {
+          "type": "string",
+          "default": "interactive",
+          "enum": [
+            "interactive",
+            "allowAll"
+          ],
+          "enumDescriptions": [
+            "读取自动允许，编辑、命令、网络和外部目录操作需要确认",
+            "允许全部操作，仅适用于受控隔离环境"
+          ],
+          "description": "OpenCode 权限策略"
+        },
+        "firmwareTestAgent.opencode.startupTimeout": {
+          "type": "number",
+          "default": 15000,
+          "minimum": 1000,
+          "maximum": 120000,
+          "description": "OpenCode 本地服务启动超时（毫秒）"
+        },
+        "firmwareTestAgent.opencode.requestTimeout": {
+          "type": "number",
+          "default": 2700000,
+          "minimum": 10000,
+          "maximum": 7200000,
+          "description": "单次 OpenCode 请求超时（毫秒）"
+        },
+        "firmwareTestAgent.ui.inputHeight": {
+          "type": "number",
+          "default": 96,
+          "minimum": 56,
+          "maximum": 480,
+          "description": "对话输入框高度（像素）"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "clean": "node scripts/clean-out.js",
+    "compile": "npm run clean && tsc -p ./",
+    "install:local": "node scripts/install-local.js"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.9.1",
+    "typescript": "^5.3.0"
+  },
+  "dependencies": {
+    "@opencode-ai/sdk": "1.18.21"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.0"
+  }
+}

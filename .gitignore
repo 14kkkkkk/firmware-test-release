@@ -1,0 +1,13 @@
+firmware-agent-skills/opencode.json
+firmware-agent-skills/.mcp.json
+**/.venv/
+**/__pycache__/
+**/tmp/
+**/ret/
+**/runs/
+**/reports/
+**/firmware/
+**/*.log
+**/*.jsonl
+**/*.xlsx
+**/place.json

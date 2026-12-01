@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "artifact": "task-card",
+  "paths": [
+    ".omx/ddr-stream/tasks/<task-id>/task-card.json",
+    ".omx/auto-reboot/tasks/<task-id>/task-card.json"
+  ],
+  "owner": "runtime-contract-planner",
+  "validator": "scripts/lib/firmware_artifact_validator.py",
+  "required": [
+    "schema_version",
+    "workflow",
+    "task_id",
+    "logical_board",
+    "firmware"
+  ],
+  "forbidden_fields": [
+    "machine_credentials"
+  ],
+  "notes": [
+    "Task cards are credential-free planning artifacts.",
+    "Workflow-specific runtime scripts may later derive runtime config from confirmed artifacts."
+  ]
+}

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Firmware Test Agent</title>
+  <link rel="stylesheet" href="chat.css">
+</head>
+
+<body>
+  <div id="app">
+    <div id="app-header">
+      <span class="title">
+        <span class="title-icon">&#9889;</span>
+        Firmware Test Agent
+        <span id="build-label"></span>
+      </span>
+      <div id="header-toolbar">
+        <button id="btn-knowledge-base" class="header-btn" title="知识库">
+          <span class="header-btn-icon">&#128218;</span>
+          知识库
+        </button>
+        <button id="btn-settings" class="header-btn" title="设置">
+          <span class="header-btn-icon">&#9881;</span>
+          设置
+        </button>
+      </div>
+    </div>
+
+    <div id="status-bar">
+      <div class="resource-indicator">
+        <span id="resource-dot" class="resource-dot idle"></span>
+        <span id="state-text" class="state-text">就绪</span>
+      </div>
+    </div>
+
+    <!-- ═══ Chat View ═══ -->
+    <div id="chat-container">
+      <div id="welcome-screen">
+        <div class="welcome-icon">&#9889;</div>
+        <div class="welcome-title">软件调测智能体</div>
+        <div class="welcome-subtitle">输入消息，OpenCode 将分析代码、执行任务并返回结果。</div>
+        <div class="welcome-shortcuts">
+          <div><span class="kbd">Enter</span> 发送消息</div>
+          <div><span class="kbd">Shift+Enter</span> 换行</div>
+          <div><span class="kbd">@</span> 引用文件路径</div>
+        </div>
+      </div>
+      <div id="chat-messages"></div>
+      <div id="thinking-indicator" class="hidden">
+        <span class="bouncing-dots"><span></span><span></span><span></span></span>
+        AI 思考中...
+      </div>
+      <div id="executing-indicator" class="hidden">
+        <span class="spinner"></span>
+        正在执行任务中...
+      </div>
+    </div>
+
+    <div id="permission-dialog" class="permission-overlay hidden" role="dialog" aria-modal="true"
+      aria-labelledby="permission-title">
+      <div class="permission-dialog">
+        <div class="permission-heading">
+          <span class="permission-icon" aria-hidden="true">!</span>
+          <div>
+            <div id="permission-title" class="permission-title">需要操作权限</div>
+            <div id="permission-type" class="permission-type"></div>
+          </div>
+        </div>
+        <div id="permission-description" class="permission-description"></div>
+        <pre id="permission-patterns" class="permission-patterns hidden"></pre>
+        <div class="permission-actions">
+          <button id="btn-permission-reject" type="button" class="btn-secondary">拒绝</button>
+          <button id="btn-permission-always" type="button" class="btn-secondary">始终允许</button>
+          <button id="btn-permission-once" type="button" class="btn-primary">仅本次允许</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ Knowledge Base Panel ═══ -->
+    <div id="knowledge-base-panel" class="slide-panel hidden">
+      <div class="panel-header">
+        <button id="btn-kb-close" class="panel-back-btn">&#8592; 返回</button>
+        <span class="panel-title">&#128218; 知识库</span>
+        <span class="panel-header-spacer"></span>
+      </div>
+      <div class="panel-search-bar">
+        <span class="search-icon">&#128269;</span>
+        <input id="kb-search-input" type="text" class="panel-search-input" placeholder="搜索知识库...">
+      </div>
+      <div id="kb-tabs" class="kb-tabs">
+        <button class="kb-tab active" data-tab="all">全部</button>
+        <button class="kb-tab" data-tab="board">板卡规格</button>
+        <button class="kb-tab" data-tab="test">测试流程</button>
+        <button class="kb-tab" data-tab="firmware">固件文档</button>
+        <button class="kb-tab" data-tab="faq">FAQ</button>
+      </div>
+      <div id="kb-list" class="kb-list"></div>
+    </div>
+
+    <!-- ═══ Settings Panel ═══ -->
+    <div id="settings-panel" class="slide-panel hidden">
+      <div class="panel-header">
+        <button id="btn-settings-close" class="panel-back-btn">&#8592; 返回</button>
+        <span class="panel-title">&#9881; 设置</span>
+        <span class="panel-header-spacer"></span>
+      </div>
+      <div class="panel-body">
+        <div class="settings-section">
+          <div class="settings-section-title">连接设置</div>
+          <div class="settings-field">
+            <label class="settings-label">Coordinator 地址</label>
+            <input id="setting-coordinator-host" type="text" class="settings-input" value="127.0.0.1"
+              placeholder="Coordinator IP 地址">
+          </div>
+          <div class="settings-field">
+            <label class="settings-label">Coordinator 端口</label>
+            <input id="setting-coordinator-port" type="number" class="settings-input" value="8766" placeholder="端口号">
+          </div>
+        </div>
+        <div class="settings-section">
+          <div class="settings-section-title">SSH 设置</div>
+          <div class="settings-field">
+            <label class="settings-label">密钥文件路径</label>
+            <input id="setting-ssh-key" type="text" class="settings-input" value="~/.ssh/id_rsa" placeholder="SSH 私钥路径">
+          </div>
+          <div class="settings-field">
+            <label class="settings-label">默认用户名</label>
+            <input id="setting-ssh-user" type="text" class="settings-input" value="pi" placeholder="SSH 用户名">
+          </div>
+        </div>
+        <div class="settings-section">
+          <div class="settings-section-title">资源管理</div>
+          <div class="settings-field settings-field-row">
+            <label class="settings-label">自动释放资源</label>
+            <label class="settings-toggle">
+              <input id="setting-auto-release" type="checkbox" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+          <div class="settings-field">
+            <label class="settings-label">资源租约超时（秒）</label>
+            <input id="setting-lease-ttl" type="number" class="settings-input" value="3600" placeholder="秒">
+          </div>
+        </div>
+        <div class="settings-section">
+          <div class="settings-section-title">日志</div>
+          <div class="settings-field">
+            <label class="settings-label">日志级别</label>
+            <select id="setting-log-level" class="settings-select">
+              <option value="debug">Debug</option>
+              <option value="info" selected>Info</option>
+              <option value="warn">Warn</option>
+              <option value="error">Error</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="panel-footer">
+        <button id="btn-settings-save" class="btn-primary">保存</button>
+        <button id="btn-settings-cancel" class="btn-secondary">取消</button>
+      </div>
+    </div>
+
+    <div id="input-area">
+      <div id="mention-dropdown" class="mention-dropdown hidden"></div>
+      <div id="prompt-presets" aria-label="预设提示词">
+        <button id="prompt-menu-button" type="button" title="预设提示词">预设提示词</button>
+        <div id="prompt-menu" class="prompt-menu hidden">
+          <div id="prompt-type-list" class="prompt-type-list"></div>
+          <div id="prompt-template-panel" class="prompt-template-panel">
+            <div id="prompt-template-list" class="prompt-template-list"></div>
+            <button id="btn-prompt-add-type" type="button" class="prompt-add-btn">添加子类型</button>
+            <button id="btn-prompt-add" type="button" class="prompt-add-btn">添加模板</button>
+          </div>
+        </div>
+        <div id="prompt-editor" class="prompt-editor hidden">
+          <input id="prompt-editor-title" type="text" class="prompt-editor-input" placeholder="模板名称" aria-label="模板名称" maxlength="100">
+          <textarea id="prompt-editor-content" class="prompt-editor-textarea" rows="8" placeholder="模板内容" aria-label="模板内容"></textarea>
+          <div class="prompt-editor-actions">
+            <button id="btn-prompt-save" type="button" class="btn-primary">保存模板</button>
+            <button id="btn-prompt-cancel" type="button" class="btn-secondary">取消</button>
+          </div>
+        </div>
+      </div>
+      <div id="input-resize-handle" title="拖动调整输入框高度" aria-label="拖动调整输入框高度"></div>
+      <textarea id="chat-input" rows="2" placeholder="输入测试需求... @ 选择文件路径"></textarea>
+      <div id="input-actions">
+        <button id="btn-send">&#9654; 发送</button>
+        <button id="btn-stop" disabled>■ 停止</button>
+        <span class="spacer"></span>
+        <button id="btn-clear" class="secondary">清除</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="marked.min.js"></script>
+  <script src="chat.js"></script>
+</body>
+
+</html>

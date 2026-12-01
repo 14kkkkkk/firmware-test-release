@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "artifact": "task-list",
+  "paths": [
+    ".omx/ddr-stream/task-list.json",
+    ".omx/auto-reboot/task-list.json"
+  ],
+  "owner": "runtime-contract-planner",
+  "validator": "scripts/lib/firmware_artifact_validator.py",
+  "required": [
+    "schema_version",
+    "workflow",
+    "execution_mode",
+    "logical_boards",
+    "tasks",
+    "allocation_policy"
+  ],
+  "allowed_workflows": [
+    "ddr-stream",
+    "auto-reboot"
+  ],
+  "notes": [
+    "Every task references a known logical board and task-card path.",
+    "Planning may leave transport unset; selected transport must be resolved before hardware execution."
+  ]
+}

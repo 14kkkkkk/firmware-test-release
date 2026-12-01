@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "nodes": [
+    {
+      "node_id": 0,
+      "affinity": "0-7,16-23,32-35",
+      "cpu_count": 20
+    },
+    {
+      "node_id": 1,
+      "affinity": "8-15,24-31,44-47",
+      "cpu_count": 20
+    },
+    {
+      "node_id": 2,
+      "affinity": "36-39,48-55,64-71",
+      "cpu_count": 20
+    },
+    {
+      "node_id": 3,
+      "affinity": "40-43,56-63,72-79",
+      "cpu_count": 20
+    },
+    {
+      "node_id": 4,
+      "affinity": "80-87,96-103,112-115",
+      "cpu_count": 20
+    },
+    {
+      "node_id": 5,
+      "affinity": "88-95,104-111,124-127",
+      "cpu_count": 20
+    },
+    {
+      "node_id": 6,
+      "affinity": "116-119,128-135,144-151",
+      "cpu_count": 20
+    },
+    {
+      "node_id": 7,
+      "affinity": "120-123,136-143,152-159",
+      "cpu_count": 20
+    }
+  ]
+}

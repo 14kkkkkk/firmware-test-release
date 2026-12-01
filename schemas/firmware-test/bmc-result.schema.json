@@ -1,0 +1,103 @@
+{
+  "artifact": "bmc-result",
+  "schema_version": "1",
+  "owner": "hardware-runtime-operator",
+  "validator": "tests/test_bmc_wrapper_contract.py",
+  "required": [
+    "schema_version",
+    "subcommand",
+    "status",
+    "classifier_code",
+    "selected_transport",
+    "bmc_type",
+    "result",
+    "raw_output_ref",
+    "redaction_status"
+  ],
+  "allowed_status": [
+    "success",
+    "blocked",
+    "failed"
+  ],
+  "allowed_classifier_code": [
+    "preflight_ok",
+    "power_status_ok",
+    "cleanup_ok",
+    "forced_poweroff_finalized",
+    "unsupported_invocation",
+    "unknown_subcommand",
+    "scenario_path_invalid",
+    "scenario_json_invalid",
+    "scenario_version_unsupported",
+    "scenario_schema_invalid",
+    "scenario_subcommand_mismatch",
+    "wrong_selected_transport",
+    "sensitive_output_detected",
+    "readiness_timeout",
+    "flash_error",
+    "power_error",
+    "upload_error",
+    "console_error",
+    "cleanup_error",
+    "unknown_bmc_type",
+    "forced_poweroff_not_accepted",
+    "forced_poweroff_policy_missing",
+    "cleanup_failed",
+    "power_state_mismatch"
+  ],
+  "allowed_raw_output_ref_prefix": "mock-log:",
+  "raw_output_ref_id_pattern": "[A-Za-z0-9_-]+",
+  "allowed_redaction_status": [
+    "clean",
+    "failed"
+  ],
+  "sensitive_field_name_denylist": [
+    "host",
+    "ip",
+    "username",
+    "password",
+    "token",
+    "private_key",
+    "credential",
+    "command_line",
+    "path"
+  ],
+  "result_fields_by_subcommand": {
+    "preflight": [],
+    "power-status": [
+      "power_status"
+    ],
+    "cleanup": [],
+    "forced-poweroff-finalize": [
+      "safe_shutdown_status"
+    ]
+  },
+  "controlled_input_modes": [
+    "scenario_fixture_path"
+  ],
+  "versioned_extension_requires": [
+    "schema_version_or_mode",
+    "fixtures",
+    "tests",
+    "consumer_migration_notes",
+    "risk_review"
+  ],
+  "versioned_extension_areas": [
+    "input_modes",
+    "refs",
+    "result_allowlists",
+    "envelope_fields",
+    "markers",
+    "bmc_types",
+    "exit_codes",
+    "output_fields",
+    "artifact_writing"
+  ],
+  "notes": [
+    "This 7.1d schema validates the BMC_RESULT_JSON envelope for the current mock wrapper support set.",
+    "7.1f adds schema-owned raw_output_ref ID grammar and sensitive field-name metadata; stdout/stderr sensitive value scanning is enforced by the wrapper contract tests, not by the runtime wrapper.",
+    "7.1g adds first-version exit code mapping and fatal marker handling; runtime redaction/restricted-log handling and expanded subcommand result allowlists remain later versioned work.",
+    "Mock BMC_RESULT_JSON output is not BMC readiness evidence and does not satisfy route adoption or release evidence gates.",
+    "First-version wrapper input is controlled by scenario_fixture_path only; any new input mode, ref, marker, BMC type, result allowlist, output field, exit code, envelope field, or artifact writing capability requires a new schema version or mode plus fixtures, tests, consumer migration notes, and risk review."
+  ]
+}

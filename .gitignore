@@ -1,0 +1,10 @@
+tmp/
+ret/
+runs/
+.venv/
+__pycache__/
+.mcp.json
+opencode.json
+opencode.jsonc
+run-context.json
+firmware/

@@ -1,0 +1,46 @@
+{
+  "schema_version": 2,
+  "id": "os-command-check",
+  "workflow": "os-command-check",
+  "test_name": "OS command output check",
+  "description": "Execute one DUT command and assert that its output contains an expected value.",
+  "lifecycle_contract": "external",
+  "requires": [],
+  "parameters": {
+    "command": {
+      "type": "string",
+      "required": true
+    },
+    "expected": {
+      "type": "string",
+      "required": true
+    },
+    "timeout_seconds": {
+      "type": "integer",
+      "default": 300
+    }
+  },
+  "boot_interactions": [],
+  "steps": [
+    {
+      "id": "run-command",
+      "action": "exec",
+      "command": "${parameters.command}",
+      "timeout_seconds": "${parameters.timeout_seconds}"
+    },
+    {
+      "id": "check-exit",
+      "action": "assert",
+      "source": "${steps.run-command.exit_code}",
+      "operator": "exit-code",
+      "expected": 0
+    },
+    {
+      "id": "check-output",
+      "action": "assert",
+      "source": "${steps.run-command.stdout}",
+      "operator": "contains",
+      "expected": "${parameters.expected}"
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schema_version": 2,
+  "id": "stdin-matrix",
+  "workflow": "stdin-matrix",
+  "test_name": "Push executable and run stdin matrix",
+  "description": "Push one local executable to the DUT, verify its ELF architecture against the DUT, execute it once per matrix case, and persist complete results.",
+  "lifecycle_contract": "external",
+  "requires": [
+    "os.exec",
+    "file.push"
+  ],
+  "parameters": {
+    "binary": {
+      "type": "path",
+      "required": true
+    },
+    "matrix": {
+      "type": "path",
+      "required": true
+    },
+    "remote_dir": {
+      "type": "string",
+      "default": "/tmp/firmware-test-stdin-matrix"
+    },
+    "case_timeout_seconds": {
+      "type": "integer",
+      "default": 300
+    },
+    "timeout_seconds": {
+      "type": "integer",
+      "default": 7200
+    },
+    "extract_regex": {
+      "type": "string",
+      "default": ""
+    }
+  },
+  "boot_interactions": [],
+  "steps": [
+    {
+      "id": "run-stdin-matrix",
+      "action": "host-exec",
+      "argv": [
+        "python3",
+        "${project_root}/scripts/stdin-matrix-runner.py",
+        "--binary",
+        "${parameters.binary}",
+        "--matrix",
+        "${parameters.matrix}",
+        "--remote-dir",
+        "${parameters.remote_dir}",
+        "--config",
+        "${config}",
+        "--workdir",
+        "${workdir}",
+        "--case-timeout-seconds",
+        "${parameters.case_timeout_seconds}",
+        "--timeout-seconds",
+        "${parameters.timeout_seconds}",
+        "--extract-regex",
+        "${parameters.extract_regex}"
+      ],
+      "timeout_seconds": "${parameters.timeout_seconds}"
+    }
+  ]
+}

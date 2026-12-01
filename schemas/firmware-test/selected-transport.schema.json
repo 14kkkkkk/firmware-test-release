@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "artifact": "selected-transport",
+  "path": ".omx/firmware-test/selected-transport/<logical-board>.json",
+  "owner": "runtime-contract-planner",
+  "validator": "scripts/lib/firmware_artifact_validator.py",
+  "required": [
+    "schema_version",
+    "logical_board",
+    "task_id",
+    "transport_type",
+    "source",
+    "allocation_id",
+    "endpoints"
+  ],
+  "allowed_transport_types": [
+    "raspberry_pi",
+    "bmc"
+  ],
+  "allowed_sources": [
+    "board-farm-allocation",
+    "allocation-derived-runtime-config"
+  ],
+  "forbidden_sources": [
+    "user-choice",
+    "manual-selection",
+    "model-inferred"
+  ],
+  "control_binding_semantics": "board-farm-bound",
+  "bmc_endpoint_contract": {
+    "management_channel": "endpoints.bmc: BMC SSH for power control and firmware upload/flash",
+    "console_channel": "endpoints.bmc.bmc_host_ref + serial_over_ssh_port: DUT SOL command execution",
+    "file_channel": "endpoints.dut.host_ref + ssh_port: DUT SSH/SCP file transfer",
+    "credential_boundary": "endpoints.bmc.credential_ref and endpoints.dut.credential_ref are required and must be different"
+  },
+  "mutual_exclusion": "A task may contain Raspberry Pi endpoints or BMC endpoints, never both.",
+  "notes": [
+    "The historical selected-transport name now means the DUT control binding derived from Board Farm reserve output or a run-scoped runtime config.",
+    "The control type must not be selected by the user or guessed by the model.",
+    "Missing selected transport fails closed after Board Farm allocation is required.",
+    "Runtime fallback between transports is forbidden."
+  ]
+}

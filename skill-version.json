@@ -1,0 +1,13 @@
+{
+  "tag": "v0.4",
+  "commit": "9801ef306e79ae37aa4d56410cd1740c4716c517",
+  "date": "2026-12-01",
+  "procedures": [
+    "auto-reboot",
+    "ca-slave-delay-sweep",
+    "ddr-stream",
+    "einj-addr-map",
+    "os-command-check",
+    "stdin-matrix"
+  ]
+}

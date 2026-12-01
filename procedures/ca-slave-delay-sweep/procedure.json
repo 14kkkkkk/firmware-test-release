@@ -1,0 +1,132 @@
+{
+  "schema_version": 2,
+  "id": "ca-slave-delay-sweep",
+  "workflow": "ca-slave-delay-sweep",
+  "test_name": "CA slave delay boot sweep",
+  "description": "Sweep the ca_slave_delay boot parameter; for every value run rounds_per_value independent reboot+workload rounds (reflash before each round), log a ps snapshot and send a serial Enter liveness probe every monitor interval, classify each round pass/fail, and mark the value pass only when all rounds pass.",
+  "lifecycle_contract": "external",
+  "requires": [
+    "os.exec",
+    "power.reboot.cold"
+  ],
+  "parameters": {
+    "start": {
+      "type": "string",
+      "default": "0x100",
+      "description": "First ca_slave_delay value"
+    },
+    "end": {
+      "type": "string",
+      "default": "0x300",
+      "description": "Last ca_slave_delay value"
+    },
+    "step": {
+      "type": "string",
+      "default": "0x10",
+      "description": "ca_slave_delay increment"
+    },
+    "bootstrap_value": {
+      "type": "string",
+      "default": "0x220",
+      "description": "Boot value used only to reach the test phase; every target value is cold-booted separately"
+    },
+    "test_command": {
+      "type": "string",
+      "default": "cd /opt/pttp/memtester-4.3.0 && ./run.sh 8 900",
+      "description": "DUT command executed for every value"
+    },
+    "monitor_interval_seconds": {
+      "type": "integer",
+      "default": 900,
+      "description": "Seconds between ps snapshots and post-login serial Enter liveness probes while the workload runs"
+    },
+    "probe_response_timeout_seconds": {
+      "type": "integer",
+      "default": 10,
+      "description": "Seconds to wait for any serial response after a post-login Enter probe before the value is classified as hung. Must be less than monitor_interval_seconds"
+    },
+    "ps_heartbeat_grace_seconds": {
+      "type": "integer",
+      "default": 120,
+      "description": "Extra seconds allowed beyond monitor_interval_seconds without a new ps heartbeat before the value is classified as hung"
+    },
+    "rounds_per_value": {
+      "type": "integer",
+      "default": 3,
+      "description": "Independent reboot+workload rounds executed for every ca_slave_delay value; the value passes only if all rounds pass"
+    },
+    "exec_timeout_seconds": {
+      "type": "integer",
+      "default": 604800,
+      "description": "Absolute per-value exec backstop in seconds; it is not the hang threshold and must not cut off a workload while ps still shows run.sh running"
+    },
+    "failure_marker": {
+      "type": "string",
+      "default": "FAILURE",
+      "description": "Output marker that classifies a value as fail"
+    },
+    "reflash_firmware": {
+      "type": "string",
+      "default": "",
+      "description": "Optional firmware path override for per-value reflash; empty uses the runner-exported FIRMWARE_TEST_FIRMWARE"
+    },
+    "reflash_before_each": {
+      "type": "string",
+      "default": "0",
+      "description": "1 = reflash firmware and cold-boot before every target value"
+    },
+    "timeout_seconds": {
+      "type": "integer",
+      "default": 604800,
+      "description": "Host-side timeout for the complete sweep"
+    }
+  },
+  "boot_interactions": [
+    {
+      "wait_for": "set_ca_slave_delay[0x220]:",
+      "send": "${parameters.bootstrap_value}",
+      "send_enter": true,
+      "timeout_seconds": 20
+    }
+  ],
+  "steps": [
+    {
+      "id": "run-sweep",
+      "action": "host-exec",
+      "argv": [
+        "bash",
+        "${project_root}/scripts/ca-slave-delay-sweep.sh",
+        "--config",
+        "${config}",
+        "--start",
+        "${parameters.start}",
+        "--end",
+        "${parameters.end}",
+        "--step",
+        "${parameters.step}",
+        "--test-command",
+        "${parameters.test_command}",
+        "--monitor-interval",
+        "${parameters.monitor_interval_seconds}",
+        "--probe-response-timeout",
+        "${parameters.probe_response_timeout_seconds}",
+        "--ps-heartbeat-grace",
+        "${parameters.ps_heartbeat_grace_seconds}",
+        "--exec-timeout",
+        "${parameters.exec_timeout_seconds}",
+        "--failure-marker",
+        "${parameters.failure_marker}",
+        "--firmware",
+        "${parameters.reflash_firmware}",
+        "--reflash-before-each",
+        "${parameters.reflash_before_each}",
+        "--rounds-per-value",
+        "${parameters.rounds_per_value}",
+        "--results-parent",
+        "${workdir}/sweep",
+        "--reboot-before-first"
+      ],
+      "timeout_seconds": "${parameters.timeout_seconds}"
+    }
+  ]
+}

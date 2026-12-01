@@ -1,0 +1,13 @@
+{
+  "schema_version": 2,
+  "task_id": "01",
+  "logical_board": "board-A",
+  "firmware": {
+    "needs_flash": true,
+    "image_path": "firmware/d3000.bin"
+  },
+  "attempt_target": 10,
+  "boot_timeout_seconds": 180,
+  "notes": null,
+  "machine_credentials": {}
+}

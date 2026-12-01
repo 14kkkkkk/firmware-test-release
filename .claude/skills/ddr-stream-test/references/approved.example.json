@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "approved": true,
+  "approved_at": "2026-04-24T00:00:00Z",
+  "rounds_spec_path": "/path/to/task-01/rounds_spec.json",
+  "confirm_token": "user-confirmed-20260424T120000"
+}

@@ -64,6 +64,7 @@ def package(version):
         shutil.copytree(ROOT / "firmware-agent-skills", delivery / "firmware-agent-skills")
         (delivery / "scripts").mkdir()
         shutil.copyfile(ROOT / "scripts/release_user_setup.py", delivery / "scripts/release_user_setup.py")
+        shutil.copy2(ROOT / "scripts/install_plugin.py", delivery / "scripts/install_plugin.py")
         (delivery / "dist").mkdir()
         shutil.copyfile(vsix, delivery / "dist" / vsix.name)
         for name in ("README.md", "USER_GUIDE.zh-CN.md", ".gitignore"):
@@ -73,7 +74,7 @@ def package(version):
             raise ValueError("production dependency audit did not pass")
         source = json.loads((ROOT / "RELEASE.json").read_text())
         receipt = {"version": version, "source_commit": os.environ.get("GITHUB_SHA"),
-                   "original_source_commits": source["sources"],
+                   "original_source_commits": source["sources"], "plugin": source["plugin"],
                    "workflow_run": os.environ.get("GITHUB_RUN_ID"),
                    "validation": {"runtime": "full offline suite passed with synthetic fixture",
                                   "plugin": "TypeScript, regression checks and fresh VSIX build passed",

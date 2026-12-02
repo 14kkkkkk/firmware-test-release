@@ -168,6 +168,16 @@ def validate_runtime(runtime, tests, workbook, home):
     return output.decode()
 
 
+def plugin_info(commit):
+    manifest = json.loads(run(["git", "show", f"{commit}:package.json"], ROOT / PLUGIN))
+    plugin_version = manifest["version"]
+    plugin_tag = "v" + plugin_version
+    if plugin_tag not in git(ROOT / PLUGIN, "tag", "--points-at", commit).splitlines():
+        raise ValueError(f"plugin tag {plugin_tag} must point to the pinned plugin commit")
+    return {"repository": "14kkkkkk/firmware-test-plugin", "tag": plugin_tag,
+                      "version": plugin_version, "commit": commit}
+
+
 def build(version, destination):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", version):
         raise ValueError("version must be a simple tag/file label")
@@ -175,6 +185,7 @@ def build(version, destination):
     if destination.exists() or destination.is_symlink():
         raise ValueError("output already exists; use a new directory")
     sources = pins()
+    plugin_release = plugin_info(sources[PLUGIN])
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="tester-build-") as tmp, \
             tempfile.TemporaryDirectory(prefix=".release-", dir=destination.parent) as staging:
@@ -190,7 +201,7 @@ def build(version, destination):
         export(ROOT / PLUGIN, sources[PLUGIN], plugin,
                lambda n: n.startswith(("src/", "scripts/", "media/")) or n in {
                    "package.json", "package-lock.json", "tsconfig.json", ".vscodeignore", "README.md", "USER_GUIDE.zh-CN.md"})
-        export(ROOT, sources["parent"], release, lambda n: n == "scripts/release_user_setup.py")
+        export(ROOT, sources["parent"], release, lambda n: n in {"scripts/release_user_setup.py", "scripts/install_plugin.py"})
         config = json.loads((runtime / "opencode.json").read_text())
         config["permission"]["skill"].pop("xlsx", None)
         (runtime / "opencode.json").unlink()
@@ -217,7 +228,9 @@ def build(version, destination):
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_bytes(run(["git", "show", f"{sources['parent']}:{original}"], ROOT))
         shutil.copyfile(plugin / "USER_GUIDE.zh-CN.md", release / "USER_GUIDE.zh-CN.md")
-        (release / "README.md").write_text(user_readme(version))
+        developer_readme = run(["git", "show", f"{sources['parent']}:README.md"], ROOT).decode()
+        flowchart = developer_readme.split("## 开发、使用与版本回退", 1)[1].split("```mermaid", 1)[1].split("```", 1)[0]
+        (release / "README.md").write_text(user_readme(version, plugin_release) + "\n```mermaid" + flowchart + "```\n")
         checks = {}
         npm, node = shutil.which("npm"), shutil.which("node")
         if not npm or not node:
@@ -261,7 +274,7 @@ def build(version, destination):
         run(["/usr/bin/python3", "scripts/board-farm-mcp.py", "--dry-run-tool-request", "preview",
              "--selector-json", '{"transport_type":"raspberry_pi","board":"example"}'], runtime,
             {**ENV, "HOME": str(home)})
-        checks["setup_and_dry_run"] = "5 release-tool tests and offline MCP request passed"
+        checks["setup_and_dry_run"] = "release-tool tests and offline MCP request passed"
         for shell in runtime.rglob("*.sh"):
             run(["bash", "-n", str(shell)], home, ENV)
         checks["shell_syntax"] = "passed"
@@ -270,7 +283,7 @@ def build(version, destination):
         checks["independent_ci_runtime"] = "full suite passed with synthetic workbook"
         checks["credential_scan_files"] = scan(release)
         write_json(release / "RELEASE.json", {
-            "version": version, "sources": sources,
+            "version": version, "sources": sources, "plugin": plugin_release,
             "runtime_export_paths": exported,
             "transformations": ["remove restricted xlsx skill permission", "generate endpoint-free config example",
                                 "EINJ requires user-supplied workbook", "declare PyYAML and pyserial"],
@@ -294,10 +307,30 @@ def build(version, destination):
     print(f"Validated local release: {destination}\nTag: {version}\nNo remote configured or pushed.")
 
 
-def user_readme(version):
+def user_readme(version, plugin_release):
     return f"""# Firmware Test 用户版 {version}
 
-在 Linux 测试服务器或 VS Code Remote-SSH 远端窗口使用。
+本工作区 tag 为 `{version}`，配套插件仓 `{plugin_release['repository']}` 的 tag 为 `{plugin_release['tag']}`（VS Code 扩展版本 `{plugin_release['version']}`）。在目标 VS Code 窗口的终端操作，Remote-SSH 用户在远端窗口运行。
+
+第一次使用时 clone 一次，已有 clone 从 `git fetch --tags` 开始。安装脚本会显示插件 tag 和已安装版本，校验仓内 VSIX，按需安装、升级或降级。只查看状态可加 `--status`。若过去手动安装过相同版本号的其他构建，可加 `--force` 重装。
+
+```bash
+git clone https://github.com/14kkkkkk/firmware-test-release.git
+cd firmware-test-release
+git fetch --tags
+git tag --list 'test-v*' --sort=-v:refname
+git switch --detach {version}
+python3 scripts/install_plugin.py
+```
+
+升级或回退时先结束当前测试并确认资源已释放，再切到目标 tag，运行同一安装命令。若插件已更换，按提示重新加载窗口。历史 tag `test-v0.2` 早于安装脚本，在仓库根目录执行以下命令，可使用新版脚本读取旧 tag 的配套信息并安装旧版插件。
+
+```bash
+git switch --detach test-v0.2
+git show test-v0.3:scripts/install_plugin.py | python3 -
+```
+
+首次配置测试环境时执行下面的命令。
 安装 VS Code >=1.85、OpenCode CLI 并完成 provider 登录；本地需要 Python >=3.10、
 Bash、OpenSSH、setsid、timeout，以及 sshpass 或 expect。
 
@@ -307,7 +340,6 @@ python3 -m venv firmware-agent-skills/.venv
 firmware-agent-skills/.venv/bin/pip install -r firmware-agent-skills/requirements.txt
 python3 scripts/release_user_setup.py configure --board-farm-url https://board-farm.example.com/sse
 firmware-agent-skills/.venv/bin/python scripts/release_user_setup.py check
-code --install-extension dist/firmware-test-agent-{version}.vsix
 ```
 
 将示例 MCP 地址替换为管理员提供的地址。配置脚本同时生成执行和资源释放配置；
@@ -323,7 +355,7 @@ EINJ 需要通过 `xlsx_path` 参数提供自己的 sheet3 工作簿；不含通
 reserve 响应。停止或清空后应核对关机和资源释放结果。实际硬件尚未在本版本验收。
 
 RELEASE.json 记录源码提交和离线验证；SHA256SUMS 覆盖用户文件。
-安装包从独立仓库的 Releases 页面下载：VSIX 用于安装扩展，linux.tar.gz 包含完整测试工作区。
+工作区 tag 和插件 tag 的对应关系记录在 RELEASE.json 的 plugin 字段。
 仓库 main 分支自动测试；推送 test-v* 或 v* tag 后，GitHub Actions 从源码运行完整离线回归、
 编译插件、审计依赖并构建全新的安装包，全部通过才创建 Release。测试用户无需自行打包。
 第三方依赖许可保留在 VSIX 内。

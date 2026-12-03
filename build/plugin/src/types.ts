@@ -56,6 +56,7 @@ export interface PromptPresetGroup {
 // ─── Webview Messages ─────────────────────────────────────
 
 export type WebviewOutboundMessage =
+    | { type: 'versionInfo'; skill: string; plugin: string; status: string; canRollback: boolean; busy: boolean; root: string }
     | { type: 'assistantMarkdownDelta'; text: string }
     | { type: 'processDelta'; kind: string; title: string; text: string; isError?: boolean }
     | { type: 'chatDelta'; text: string }
@@ -85,6 +86,7 @@ export type WebviewOutboundMessage =
     | { type: 'fileList'; files: Array<{ name: string; path: string; category: string }> };
 
 export type WebviewInboundMessage =
+    | { type: 'selectSkill' | 'rollbackSkill' | 'checkPluginUpdate' | 'openSkillFolder' }
     | { type: 'chatMessage'; text: string }
     | { type: 'stop' }
     | { type: 'clearChat' }

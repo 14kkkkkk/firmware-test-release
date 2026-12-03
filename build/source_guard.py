@@ -202,6 +202,7 @@ def build(version, destination):
                lambda n: n.startswith(("src/", "scripts/", "media/")) or n in {
                    "package.json", "package-lock.json", "tsconfig.json", ".vscodeignore", "README.md", "USER_GUIDE.zh-CN.md"})
         export(ROOT, sources["parent"], release, lambda n: n in {"scripts/release_user_setup.py", "scripts/install_plugin.py"})
+        shutil.copyfile(plugin / 'media/release_channel.py', release / 'scripts/release_channel.py')
         config = json.loads((runtime / "opencode.json").read_text())
         config["permission"]["skill"].pop("xlsx", None)
         (runtime / "opencode.json").unlink()
@@ -210,10 +211,21 @@ def build(version, destination):
         package["parameters"]["xlsx_path"] = {"type": "path", "required": True}
         write_json(runtime / "procedures/einj-addr-map/procedure.json", package)
         (runtime / "requirements.txt").write_text("PyYAML>=6.0,<7\npyserial>=3.5,<4\n")
+        skill_commit = sources[SKILL]
+        tags = git(ROOT / SKILL, 'tag', '--points-at', skill_commit).splitlines()
+        skill_tag = next((tag for tag in tags if re.fullmatch(r'v\d+(?:\.\d+){1,2}', tag)), None)
+        write_json(runtime / 'skill-version.json', {'tag': skill_tag, 'commit': skill_commit})
+        runner = runtime / 'scripts/firmware-test-task.sh'
+        anchor = 'mkdir -p "$WORKDIR_LOCAL"'
+        code = runner.read_text()
+        if code.count(anchor) != 1:
+            raise ValueError('cannot bind runtime evidence')
+        runner.write_text(code.replace(anchor, anchor + '\ncp -- "$PROJECT_ROOT/skill-version.json" "$WORKDIR_LOCAL/skill-version.json" || exit 1\nif [[ -f "$PROJECT_ROOT/run-context.json" ]]; then cp -- "$PROJECT_ROOT/run-context.json" "$WORKDIR_LOCAL/run-context.json" || exit 1; fi'))
+
         (release / ".gitignore").write_text(
             "firmware-agent-skills/opencode.json\nfirmware-agent-skills/.mcp.json\n"
             "**/.venv/\n**/__pycache__/\n**/tmp/\n**/ret/\n**/runs/\n**/reports/\n"
-            "**/firmware/\n**/*.log\n**/*.jsonl\n**/*.xlsx\n**/place.json\n")
+            "**/firmware/\n**/run-context.json\n**/*.log\n**/*.jsonl\n**/*.xlsx\n**/place.json\n")
         export(ROOT / PLUGIN, sources[PLUGIN], release / "build/plugin",
                lambda n: n.startswith(("src/", "scripts/", "media/")) or n in {
                    "package.json", "package-lock.json", "tsconfig.json", ".vscodeignore", "README.md", "USER_GUIDE.zh-CN.md"})
@@ -223,6 +235,8 @@ def build(version, destination):
         (release / "build/runtime-source").rmdir()
         for original, target in (("scripts/tester_release_ci.py", "build/tester_release_ci.py"),
                                  ("scripts/build_tester_release.py", "build/source_guard.py"),
+                                 ("scripts/publish_skill.py", "build/publish_skill.py"),
+                                 ("scripts/skill-files.json", "build/skill-files.json"),
                                  ("config/tester-release-workflow.yml", ".github/workflows/release.yml")):
             output = release / target
             output.parent.mkdir(parents=True, exist_ok=True)
@@ -241,8 +255,9 @@ def build(version, destination):
         seed_npm_cache(plugin / "package-lock.json", work / "npm-cache")
         run([npm, "ci", "--prefer-offline", "--ignore-scripts", "--no-audit", "--no-fund"], plugin, env)
         checks["npm_ci"] = "locked dependencies; lifecycle scripts disabled"
-        for script in ("check-prompt-presets.js", "check-mcp-cleanup.js"):
+        for script in ("check-prompt-presets.js", "check-mcp-cleanup.js", "check-version-switch.js"):
             run([node, "scripts/" + script], plugin, env)
+        run(["/usr/bin/python3", "scripts/test-version-channel.py"], plugin, env)
         run([str(plugin / "node_modules/.bin/tsc"), "--noEmit", "-p", "."], plugin, env)
         run([npm, "run", "compile"], plugin, env)
         checks["plugin"] = "TypeScript, prompt persistence, MCP cleanup and compile passed"
@@ -269,6 +284,7 @@ def build(version, destination):
                   fixture / "ddr_testfile/addr_map_get_results.xlsx", home)
         tooling = work / "tooling"
         export(ROOT, sources["parent"], tooling, lambda n: n.startswith(("scripts/", "tests/")))
+        shutil.copyfile(plugin / 'media/release_channel.py', tooling / 'scripts/release_channel.py')
         run(["/usr/bin/python3", "-m", "unittest", "discover", "-s", "tests", "-v"], tooling,
             {**ENV, "HOME": str(home)})
         run(["/usr/bin/python3", "scripts/board-farm-mcp.py", "--dry-run-tool-request", "preview",
@@ -310,55 +326,36 @@ def build(version, destination):
 def user_readme(version, plugin_release):
     return f"""# Firmware Test 用户版 {version}
 
-本工作区 tag 为 `{version}`，配套插件仓 `{plugin_release['repository']}` 的 tag 为 `{plugin_release['tag']}`（VS Code 扩展版本 `{plugin_release['version']}`）。在目标 VS Code 窗口的终端操作，Remote-SSH 用户在远端窗口运行。
-
-第一次使用时 clone 一次，已有 clone 从 `git fetch --tags` 开始。安装脚本会显示插件 tag 和已安装版本，校验仓内 VSIX，按需安装、升级或降级。只查看状态可加 `--status`。若过去手动安装过相同版本号的其他构建，可加 `--force` 重装。
+第一次 clone 后，运行一键安装脚本。脚本显示已安装版本、最新稳定插件 tag 和发布 tag，校验安装包后安装更新。`--status` 只查看状态。插件版本独立更新，Skill 版本在插件侧栏选择。
 
 ```bash
 git clone https://github.com/14kkkkkk/firmware-test-release.git
 cd firmware-test-release
-git fetch --tags
-git tag --list 'test-v*' --sort=-v:refname
-git switch --detach {version}
 python3 scripts/install_plugin.py
 ```
 
-升级或回退时先结束当前测试并确认资源已释放，再切到目标 tag，运行同一安装命令。若插件已更换，按提示重新加载窗口。历史 tag `test-v0.2` 早于安装脚本，在仓库根目录执行以下命令，可使用新版脚本读取旧 tag 的配套信息并安装旧版插件。
+在目标 VS Code 窗口的终端操作。Remote-SSH 用户在远端窗口运行，插件和 Skill 缓存位于对应远端扩展主机。本快照构建的插件源 tag 为 `{plugin_release['tag']}`，安装时以公开仓最新稳定 Release 为准。
+
+首次配置需要 VS Code >=1.85、已登录 provider 的 OpenCode CLI、Git、Python >=3.10、Bash、OpenSSH、setsid、timeout，以及 sshpass 或 expect。
 
 ```bash
-git switch --detach test-v0.2
-git show test-v0.3:scripts/install_plugin.py | python3 -
-```
-
-首次配置测试环境时执行下面的命令。
-安装 VS Code >=1.85、OpenCode CLI 并完成 provider 登录；本地需要 Python >=3.10、
-Bash、OpenSSH、setsid、timeout，以及 sshpass 或 expect。
-
-```bash
-sha256sum -c SHA256SUMS
 python3 -m venv firmware-agent-skills/.venv
 firmware-agent-skills/.venv/bin/pip install -r firmware-agent-skills/requirements.txt
 python3 scripts/release_user_setup.py configure --board-farm-url https://board-farm.example.com/sse
 firmware-agent-skills/.venv/bin/python scripts/release_user_setup.py check
 ```
 
-将示例 MCP 地址替换为管理员提供的地址。配置脚本同时生成执行和资源释放配置；
-两者均为本地文件，不提交。打开本仓目录，插件会识别 `firmware-agent-skills/`。
-使用教程见 USER_GUIDE.zh-CN.md；硬件流程以 firmware-agent-skills/OPENCODE.md 为准。
+用管理员提供的地址替换示例 MCP 地址。配置脚本生成一致的执行和资源释放配置。打开本仓目录后点击插件侧栏的 Skill 版本，选择适合测试的 tag。列表显示源提交、日期、流程和缓存状态。首次选择需要联网，缓存版本可离线使用。
 
-请自行提供固件、当前拓扑和本次测试参数。未附带固件、凭据、历史测试数据或预确认文件。
-EINJ 需要通过 `xlsx_path` 参数提供自己的 sheet3 工作簿；不含通用 xlsx Skill
-或 LibreOffice 重算功能。DDR 默认附带 stream-test.elf 工作负载，架构兼容性须在 DUT 上核实。
-树莓派/控制服务器还需按所选流程具备串口、刷写和传输工具；离线检查不验证远端条件。
+测试结束并确认资源释放后，点击“回退”恢复上次的 Skill，或选择其他 tag。切换成功后开启新会话，需要重新生成并确认测试方案。固件、凭据、原有输入和历史结果保存在原工作区。缓存中的 `inputs/` 可访问原工作区，每个版本的 `tmp/` 和 `ret/` 分别保留结果，“结果目录”按钮打开该版本的终端。
 
-先生成方案，经用户确认后才允许申请板卡和操作硬件。连接信息来自本次 Board Farm
-reserve 响应。停止或清空后应核对关机和资源释放结果。实际硬件尚未在本版本验收。
+插件启动和每 6 小时检查最新稳定 Release，空闲时安装并提示重新加载。点击插件版本可手动检查。离线时保留上次检查记录和当前缓存版本。工作区版本选择会在插件更新和重启后恢复。
 
-RELEASE.json 记录源码提交和离线验证；SHA256SUMS 覆盖用户文件。
-工作区 tag 和插件 tag 的对应关系记录在 RELEASE.json 的 plugin 字段。
-仓库 main 分支自动测试；推送 test-v* 或 v* tag 后，GitHub Actions 从源码运行完整离线回归、
-编译插件、审计依赖并构建全新的安装包，全部通过才创建 Release。测试用户无需自行打包。
-第三方依赖许可保留在 VSIX 内。
+请自行提供固件、拓扑和参数。EINJ 的 `xlsx_path` 必须指向自己的 sheet3 工作簿。DDR 默认附带 stream-test.elf，需在 DUT 上核实架构兼容性。树莓派或控制服务器还需具备所选流程要求的串口、刷写和传输工具。
+
+先生成方案，经确认后申请板卡和操作硬件。停止后核对关机与资源释放结果。结果目录中的 `skill-version.json` 和 `run-context.json` 记录 Skill 来源及插件版本。当前构建通过离线模拟验证，实际硬件验收需要使用者在目标环境完成。
+
+`RELEASE.json` 记录来源与构建验证，`SHA256SUMS` 覆盖发布文件。Skill 的公开 tag 为 `skill-vX.Y.Z`，其中 `skill-version.json` 记录源仓 tag 和提交。开发与使用流程如下。
 """
 
 

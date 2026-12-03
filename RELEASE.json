@@ -1,15 +1,15 @@
 {
-  "version": "test-v0.3",
+  "version": "test-v0.4",
   "sources": {
-    "parent": "cbd5f47d0ef76d48907effb8209efdc4d67480f6",
-    "skills/firmware-test-skill": "9801ef306e79ae37aa4d56410cd1740c4716c517",
-    "plugins/firmware-agent-vscode": "21690619c530898d0fe13eca08d5121545b4562c"
+    "parent": "96c677ff8b1d834f5300af4e05589b92614278da",
+    "skills/firmware-test-skill": "20c461f15c77b0860013acb024fe279b45691f97",
+    "plugins/firmware-agent-vscode": "56831ae99d158500ab64dd61088182a850a256bb"
   },
   "plugin": {
     "repository": "14kkkkkk/firmware-test-plugin",
-    "tag": "v2.0.0",
-    "version": "2.0.0",
-    "commit": "21690619c530898d0fe13eca08d5121545b4562c"
+    "tag": "v2.1.0",
+    "version": "2.1.0",
+    "commit": "56831ae99d158500ab64dd61088182a850a256bb"
   },
   "runtime_export_paths": [
     ".claude/agents/contract-qa.md",
@@ -159,14 +159,14 @@
       }
     },
     "vsix": {
-      "files": 85,
-      "bytes": 146273
+      "files": 88,
+      "bytes": 157978
     },
-    "runtime": "..............................usage: -c heartbeat [-h] (--token TOKEN | --place-file PLACE_FILE)\n-c heartbeat: error: one of the arguments --token --place-file is required\n{\n  \"ok\": false,\n  \"reason\": \"reservation not found\"\n}\n......................localhost login: 密码：root@localhost:~# .localhost login: 密码：Welcome\n.localhost login: error: serial login sequence idle timeout: no serial output for 5s before success keyword 'Welcome' (state=user=1, password=0)\n.[serial-login] serial silent for 0s (1 retries left); pulsing power-on: 'pulse-bon'\nBooting...\nlocalhost login: Password: Welcome\n.localhost login: 密码：Welcome\n.localhost login: Welcome\n.localhost login: Password: Welcome\n.localhost login: 密码：Welcome\n.[serial-login] transient USB-serial read exception (OSError: readable but no data); continuing (serial line is still live)\n[serial-login] serial silent for 0s (1 retries left); pulsing power-on: 'pulse-bon'\nlocalhost login: Password: Welcome\n.........................................\n----------------------------------------------------------------------\nRan 101 tests in 121.274s\n\nOK\n",
+    "runtime": "..............................usage: -c heartbeat [-h] (--token TOKEN | --place-file PLACE_FILE)\n-c heartbeat: error: one of the arguments --token --place-file is required\n{\n  \"ok\": false,\n  \"reason\": \"reservation not found\"\n}\n......................localhost login: 密码：root@localhost:~# .localhost login: 密码：Welcome\n.localhost login: error: serial login sequence idle timeout: no serial output for 5s before success keyword 'Welcome' (state=user=1, password=0)\n.[serial-login] serial silent for 0s (1 retries left); pulsing power-on: 'pulse-bon'\nBooting...\nlocalhost login: Password: Welcome\n.localhost login: 密码：Welcome\n.localhost login: Welcome\n.localhost login: Password: Welcome\n.localhost login: 密码：Welcome\n.[serial-login] transient USB-serial read exception (OSError: readable but no data); continuing (serial line is still live)\n[serial-login] serial silent for 0s (1 retries left); pulsing power-on: 'pulse-bon'\nlocalhost login: Password: Welcome\n.........................................\n----------------------------------------------------------------------\nRan 101 tests in 124.177s\n\nOK\n",
     "setup_and_dry_run": "release-tool tests and offline MCP request passed",
     "shell_syntax": "passed",
     "independent_ci_runtime": "full suite passed with synthetic workbook",
-    "credential_scan_files": 153
+    "credential_scan_files": 162
   },
   "hardware_validation": "not performed; offline mocks only",
   "release_workflow": ".github/workflows/release.yml"

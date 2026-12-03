@@ -261,7 +261,7 @@ export class ConfigManager {
     }
 
     private hasAgentConfig(directory: string): boolean {
-        return ['opencode.json', 'opencode.jsonc', '.mcp.json']
+        return ['opencode.json', 'opencode.jsonc', '.mcp.json', 'opencode.json.example']
             .some((file) => fs.existsSync(path.join(directory, file)));
     }
 }

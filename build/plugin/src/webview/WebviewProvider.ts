@@ -14,6 +14,7 @@ import { McpCleanupClient, TrackedResource } from '../mcp/McpCleanupClient';
 import { buildOpenCodeConfig } from '../opencode/OpenCodeConfigAdapter';
 import { OpenCodeService } from '../opencode/OpenCodeService';
 import { OpenCodeRuntime } from '../opencode/OpenCodeRuntime';
+import { VersionManager, SkillVersion } from '../versions/VersionManager';
 
 const SESSION_STATE_KEY = 'firmwareTestAgent.opencode.sessionId';
 const WORKFLOW_STATE_KEY = 'firmwareTestAgent.opencode.hardwareWorkflowState';
@@ -34,8 +35,19 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
     private configManager: ConfigManager;
     private runtime: OpenCodeRuntime;
     private workspaceState?: vscode.Memento;
-    private configWarnings: string[];
+    private configWarnings: string[] = [];
+    private versions?: VersionManager;
+    private runtimeRoot: string;
+    private initializing: Promise<void> = Promise.resolve();
+    private initializationError = '';
+    private operationInFlight = false;
+    private runStartedAt = 0;
+    private switching = false;
+    private updateTimer?: NodeJS.Timeout;
+    private disposed = false;
+    private checkingUpdate = false;
     private toolNames = new Map<string, string>();
+    private releaseRequests = new Map<string, Record<string, string>>();
     private activeResources = new Map<string, TrackedResource>();
     private cleanupInFlight = false;
     private mcpCleanup = new McpCleanupClient();
@@ -51,19 +63,33 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
         extensionUri: vscode.Uri,
         configManager: ConfigManager,
         workspaceState?: vscode.Memento,
+        context?: vscode.ExtensionContext,
     ) {
         this.extensionUri = extensionUri;
         this.configManager = configManager;
         this.workspaceState = workspaceState;
+        if (context?.storageUri) this.versions = new VersionManager(context, configManager.getRepoRoot());
+        this.runtimeRoot = this.versions?.selection.current.root || configManager.getRepoRoot();
         this.restoreTrackedResources(workspaceState?.get<TrackedResource[]>(ACTIVE_RESOURCES_KEY));
-        this.pendingPlanText = workspaceState?.get<string>(WORKFLOW_PLAN_KEY) || '';
+        this.pendingPlanText = workspaceState?.get<string>(this.stateKey(WORKFLOW_PLAN_KEY)) || '';
         if (
-            workspaceState?.get<HardwareWorkflowState>(WORKFLOW_STATE_KEY) === 'awaiting_confirmation' &&
+            workspaceState?.get<HardwareWorkflowState>(this.stateKey(WORKFLOW_STATE_KEY)) === 'awaiting_confirmation' &&
             this.pendingPlanText.trim()
         ) {
             this.workflowState = 'awaiting_confirmation';
         }
-        const repoRoot = configManager.getRepoRoot();
+        this.runtime = this.createRuntime(this.runtimeRoot, this.stateKey(SESSION_STATE_KEY));
+        this.initializing = this.initializeVersion();
+        this.updateTimer = setInterval(() => { void this.checkPluginUpdate(false); }, 6 * 60 * 60 * 1000);
+    }
+
+    private stateKey(key: string): string {
+        const generation = this.versions?.selection.generation;
+        return generation ? `${key}.${generation}` : key;
+    }
+
+    private createRuntime(repoRoot: string, sessionKey: string): OpenCodeRuntime {
+        const configManager = this.configManager;
         const openCodeConfig = buildOpenCodeConfig(repoRoot, configManager.getOpenCodePermissionProfile());
         this.configWarnings = openCodeConfig.warnings;
         const service = new OpenCodeService({
@@ -73,18 +99,129 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
             startupTimeoutMs: configManager.getOpenCodeStartupTimeout(),
             config: openCodeConfig.config,
         });
-        this.runtime = new OpenCodeRuntime({
-            service,
-            repoRoot,
-            initialSessionId: workspaceState?.get<string>(SESSION_STATE_KEY),
+        return new OpenCodeRuntime({
+            service, repoRoot,
+            initialSessionId: this.workspaceState?.get<string>(sessionKey),
             timeoutMs: configManager.getOpenCodeRequestTimeout(),
-            onSessionChanged: (sessionId) => {
-                void this.workspaceState?.update(SESSION_STATE_KEY, sessionId);
-            },
+            onSessionChanged: (sessionId) => { void this.workspaceState?.update(sessionKey, sessionId); },
         });
     }
 
+    private async initializeVersion(): Promise<void> {
+        if (!this.versions || !vscode.workspace.isTrusted) return;
+        try {
+            const prepared = await this.versions.prepare(this.versions.selection.current);
+            if (prepared.root !== this.runtimeRoot) throw new Error('Skill 缓存目录已移动，请重新选择版本。');
+        } catch (error) {
+            this.initializationError = String(error);
+        }
+    }
+
+    private busy(): boolean {
+        return this.switching || this.operationInFlight || this.runtime.isRunning() ||
+            this.cleanupInFlight || this.currentRequestCancelled || this.activeResources.size > 0;
+    }
+
+    private postVersions(): void {
+        if (!this.versions) return;
+        this.postToWebview({ type: 'versionInfo', skill: this.versions.label(),
+            plugin: this.versions.pluginVersion, status: this.versions.status,
+            canRollback: Boolean(this.versions.selection.previous), busy: this.busy(),
+            root: this.runtimeRoot });
+    }
+
+    private async selectSkill(rollback = false): Promise<void> {
+        await this.initializing;
+        if (!this.versions || !vscode.workspace.isTrusted) return;
+        if (this.busy()) {
+            void vscode.window.showWarningMessage('请先停止测试并确认资源释放完成，再切换 Skill。');
+            return;
+        }
+        this.switching = true;
+        this.postVersions();
+        let candidate: OpenCodeRuntime | undefined;
+        try {
+            let selected = this.versions.selection.previous;
+            if (!rollback) {
+                const catalog = await this.versions.list();
+                if (catalog.error) void vscode.window.showWarningMessage(catalog.error);
+                const items = catalog.versions.map(entry => ({
+                    label: this.versions!.label(entry),
+                    description: [entry.tag === this.versions!.selection.current.tag ? '当前' : '',
+                        entry.tag === this.versions!.selection.previous?.tag ? '上次' : '',
+                        entry.cached ? '已缓存' : '', entry.date].filter(Boolean).join(' · '),
+                    detail: entry.procedures?.join('、'), entry,
+                }));
+                const choice = await vscode.window.showQuickPick(items, {
+                    title: `选择 Skill tag${catalog.checkedAt ? ' · 最近刷新 ' + new Date(catalog.checkedAt).toLocaleString() : ''}`, placeHolder: '切换成功后将开启新会话，请重新生成测试方案',
+                    matchOnDetail: true,
+                });
+                selected = choice?.entry;
+            }
+            if (!selected || (selected.tag === this.versions.selection.current.tag &&
+                selected.commit === this.versions.selection.current.commit)) return;
+            const prepared = await this.versions.prepare(selected);
+            const generation = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            candidate = this.createRuntime(prepared.root, `${SESSION_STATE_KEY}.${generation}`);
+            await candidate.ready();
+            if (this.disposed) throw new Error('窗口已关闭');
+            await this.versions.commit({ current: prepared, previous: this.versions.selection.current, generation });
+            const previous = this.runtime;
+            this.runtime = candidate;
+            candidate = undefined;
+            this.runtimeRoot = prepared.root;
+            this.initializationError = '';
+            this.activeRunId = ++this.runSequence;
+            this.pendingPlanText = '';
+            this.workflowState = 'idle';
+            this.toolNames.clear();
+            this.blockedPlanningToolIds.clear();
+            previous.dispose();
+            this.postToWebview({ type: 'clearChat' });
+            this.postWorkflowUpdate('idle', `已切换至 ${this.versions.label()}，请重新生成测试方案。`);
+        } catch (error) {
+            void vscode.window.showErrorMessage(`Skill 切换失败，保留当前版本。${String(error)}`);
+        } finally {
+            candidate?.dispose();
+            this.switching = false;
+            this.postVersions();
+        }
+    }
+
+    private async checkPluginUpdate(manual: boolean): Promise<void> {
+        await this.initializing;
+        if (!this.versions || !vscode.workspace.isTrusted || this.disposed || this.checkingUpdate) return;
+        if (this.busy()) {
+            if (manual) void vscode.window.showInformationMessage('测试或资源清理结束后再检查插件更新。');
+            return;
+        }
+        this.checkingUpdate = true;
+        let installing = false;
+        try {
+            const update = await this.versions.checkPlugin();
+            if (this.disposed || this.busy()) return;
+            if (update.update && update.path) {
+                this.switching = true;
+                installing = true;
+                this.postVersions();
+                await vscode.commands.executeCommand('workbench.extensions.installExtension', vscode.Uri.file(update.path));
+                const action = await vscode.window.showInformationMessage(`插件 ${update.version} 已安装，请重新加载窗口。`, '重新加载');
+                if (action) await vscode.commands.executeCommand('workbench.action.reloadWindow');
+            } else if (manual) {
+                void vscode.window.showInformationMessage('当前插件已达到最新稳定版本。');
+            }
+        } catch (error) {
+            if (manual) void vscode.window.showWarningMessage(`插件更新检查失败。${String(error)}`);
+        } finally {
+            this.checkingUpdate = false;
+            if (installing) this.switching = false;
+            this.postVersions();
+        }
+    }
+
     dispose(): void {
+        this.disposed = true;
+        if (this.updateTimer) clearInterval(this.updateTimer);
         this.runtime.dispose();
     }
 
@@ -115,6 +252,18 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
 
     private handleWebviewMessage(msg: WebviewInboundMessage): void {
         switch (msg.type) {
+            case 'selectSkill':
+                void this.selectSkill();
+                break;
+            case 'rollbackSkill':
+                void this.selectSkill(true);
+                break;
+            case 'checkPluginUpdate':
+                void this.checkPluginUpdate(true);
+                break;
+            case 'openSkillFolder':
+                vscode.window.createTerminal({ name: 'Skill 运行目录', cwd: this.runtimeRoot }).show();
+                break;
             case 'chatMessage':
                 void this.handleChatMessage(msg.text);
                 break;
@@ -127,6 +276,8 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
             case 'ready':
                 this.postUiConfig();
                 void this.restoreHistory();
+                this.postVersions();
+                void this.checkPluginUpdate(false);
                 break;
             case 'listFiles':
                 this.handleListFiles();
@@ -171,7 +322,15 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
     }
 
     private async restoreHistory(): Promise<void> {
-        const messages = await this.runtime.getHistory();
+        await this.initializing;
+        if (this.initializationError) {
+            this.postToWebview({ type: 'error', message: this.initializationError });
+            return;
+        }
+        const runtime = this.runtime;
+        const runId = this.activeRunId;
+        const messages = await runtime.getHistory();
+        if (runtime !== this.runtime || runId !== this.activeRunId) return;
         if (messages.length > 0) {
             this.postToWebview({ type: 'historyLoaded', messages });
         }
@@ -216,11 +375,16 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
     }
 
     private async handleChatMessage(text: string): Promise<void> {
-        if (this.runtime.isRunning()) {
-            this.postToWebview({ type: 'error', message: 'OpenCode 正在运行中，请等待当前任务完成' });
+        await this.initializing;
+        if (vscode.workspace.isTrusted === false || this.initializationError) {
+            this.postToWebview({ type: 'error', message: this.initializationError || '请先信任当前工作区。' });
             return;
         }
-        const repoRoot = this.configManager.getRepoRoot();
+        if (this.busy()) {
+            this.postToWebview({ type: 'error', message: '任务、版本切换或资源清理尚未结束，请等待或点击停止释放资源。' });
+            return;
+        }
+        const repoRoot = this.runtimeRoot || this.configManager.getRepoRoot();
         if (!fs.existsSync(repoRoot)) {
             this.postToWebview({ type: 'error', message: `Workspace path does not exist: ${repoRoot}` });
             this.postToWebview({ type: 'statusUpdate', running: false });
@@ -230,6 +394,9 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
         const phase = this.resolveRunPhase(text);
         if (!phase) return;
 
+        this.operationInFlight = true;
+        this.runStartedAt = Date.now();
+        this.postVersions();
         this.postToWebview({ type: 'statusUpdate', running: true });
         this.currentRequestCancelled = false;
         this.currentRunHadFailure = false;
@@ -249,6 +416,16 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
         }
 
         try {
+            if (this.versions) {
+                await this.versions.prepare(this.versions.selection.current);
+                if (this.currentRequestCancelled || runId !== this.activeRunId) return;
+                fs.writeFileSync(path.join(this.runtimeRoot, 'run-context.json'), JSON.stringify({
+                    skill: this.versions.selection.current.tag || 'legacy',
+                    commit: this.versions.selection.current.commit,
+                    plugin: this.versions.pluginVersion,
+                    startedAt: new Date().toISOString(),
+                }, null, 2), { mode: 0o600 });
+            }
             await this.runtime.run({
                 prompt: text,
                 model: this.configManager.getOpenCodeModel() || undefined,
@@ -287,6 +464,10 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
             });
             this.handleAgentEvent({ type: 'done', reason: 'error' });
             this.completeRunPhase(phase, 'error', generatedPlan);
+        } finally {
+            this.reconcileReleaseEvidence();
+            this.operationInFlight = false;
+            this.postVersions();
         }
     }
 
@@ -325,7 +506,7 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
                 return;
             }
             this.pendingPlanText = generatedPlan.trim();
-            void this.workspaceState?.update(WORKFLOW_PLAN_KEY, this.pendingPlanText);
+            void this.workspaceState?.update(this.stateKey(WORKFLOW_PLAN_KEY), this.pendingPlanText);
             this.setWorkflowState('awaiting_confirmation');
             this.postWorkflowUpdate(
                 'awaiting_confirmation',
@@ -348,14 +529,14 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
     private setWorkflowState(state: HardwareWorkflowState): void {
         this.workflowState = state;
         void this.workspaceState?.update(
-            WORKFLOW_STATE_KEY,
+            this.stateKey(WORKFLOW_STATE_KEY),
             state === 'awaiting_confirmation' ? state : undefined,
         );
     }
 
     private clearPendingPlan(): void {
         this.pendingPlanText = '';
-        void this.workspaceState?.update(WORKFLOW_PLAN_KEY, undefined);
+        void this.workspaceState?.update(this.stateKey(WORKFLOW_PLAN_KEY), undefined);
     }
 
     private postWorkflowUpdate(state: HardwareWorkflowState, text: string): void {
@@ -390,7 +571,15 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
     }
 
     private async handleStop(): Promise<void> {
+        if (this.switching || this.cleanupInFlight) return;
         if (!this.runtime.isRunning()) {
+            if (this.operationInFlight) {
+                this.activeRunId = ++this.runSequence;
+                this.clearPendingPlan();
+                this.setWorkflowState('idle');
+                this.postWorkflowUpdate('idle', '已取消任务启动，请重新提交需求。');
+                this.postToWebview({ type: 'chatComplete', messageId: '' });
+            }
             if (this.activeResources.size > 0) {
                 await this.releaseActiveResources('stop');
             } else {
@@ -414,9 +603,12 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
     }
 
     private async handleClearChat(): Promise<void> {
+        if (this.switching || this.cleanupInFlight) return;
         this.currentRequestCancelled = true;
-        if (this.runtime.isRunning()) {
-            await this.runtime.abort();
+        if (this.runtime.isRunning() && !await this.runtime.abort()) {
+            this.currentRequestCancelled = false;
+            this.postToWebview({ type: 'error', message: '停止尚未确认，请重试停止后再清空。' });
+            return;
         }
         await this.releaseActiveResources('clear');
         this.runtime.clearSession();
@@ -529,15 +721,11 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
             case 'done':
                 this.toolNames.clear();
                 this.blockedPlanningToolIds.clear();
-                const runHadFailure = this.currentRunHadFailure;
                 this.currentRunHadFailure = false;
-                if (!this.currentRequestCancelled && !runHadFailure) {
-                    this.activeResources.clear();
-                    this.persistTrackedResources();
-                } else if (!this.currentRequestCancelled) {
-                    this.persistTrackedResources();
-                }
-                this.postToWebview({ type: 'resourceUpdate', state: 'idle', text: '就绪' });
+                this.persistTrackedResources();
+                this.postToWebview({ type: 'resourceUpdate',
+                    state: this.activeResources.size ? 'error' : 'idle',
+                    text: this.activeResources.size ? '资源释放待确认，请点击停止以释放' : '就绪' });
                 this.postToWebview({ type: 'chatComplete', messageId: '' });
                 this.postToWebview({ type: 'statusUpdate', running: false });
                 break;
@@ -547,6 +735,9 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
     private handleToolUseProgress(id: string, name: string, input: unknown): void {
         const isFirstUpdate = !this.toolNames.has(id);
         this.toolNames.set(id, name);
+        if (/(?:^|[_-])(release|unreserve|free|return)(?:[_-]|$)/i.test(name)) {
+            this.releaseRequests.set(id, this.extractResourceIdentifiers(input));
+        }
         const label = this.humanizeToolName(name);
         if (this.isResourceRequest(name, input)) {
             const existing = this.activeResources.get(id);
@@ -621,6 +812,19 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
     private handleToolResultProgress(id: string, content: string, isError: boolean): void {
         const name = this.toolNames.get(id) || id;
         const label = this.humanizeToolName(name);
+        const release = this.releaseRequests.get(id);
+        if (release && !isError && this.releaseSucceeded(content)) {
+            const tokens = (values: Record<string, string>) => Object.entries(values)
+                .filter(([key]) => /token|lease_?id|reservation_?id/i.test(key)).map(([, value]) => value);
+            const releasedTokens = tokens(release);
+            for (const [resourceId, resource] of this.activeResources) {
+                if (tokens(resource.identifiers).some(token => releasedTokens.includes(token))) {
+                    this.activeResources.delete(resourceId);
+                }
+            }
+            this.releaseRequests.delete(id);
+            this.persistTrackedResources();
+        }
         const existing = this.activeResources.get(id);
         if (existing) {
             existing.identifiers = {
@@ -652,8 +856,61 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
         }
     }
 
+    private reconcileReleaseEvidence(): void {
+        if (!this.activeResources.size || !this.runStartedAt) return;
+        const visit = (directory: string, depth: number): void => {
+            if (depth > 5 || !fs.existsSync(directory)) return;
+            for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+                const file = path.join(directory, entry.name);
+                if (entry.isDirectory()) { visit(file, depth + 1); continue; }
+                if (!entry.isFile() || entry.name !== 'progress.jsonl') continue;
+                const stat = fs.statSync(file);
+                if (stat.mtimeMs < this.runStartedAt || stat.size > 10 * 1024 * 1024) continue;
+                for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+                    try {
+                        const event = JSON.parse(line);
+                        if (event.phase !== 'release' || event.status !== 'success' ||
+                            Date.parse(event.timestamp) < this.runStartedAt || !event.release_request) continue;
+                        const request = fs.realpathSync(event.release_request);
+                        const relative = path.relative(fs.realpathSync(this.runtimeRoot), request);
+                        if (relative.startsWith('..') || path.isAbsolute(relative)) continue;
+                        const identifiers = this.extractResourceIdentifiers(JSON.parse(fs.readFileSync(request, 'utf8')));
+                        const token = identifiers.reservation_token || identifiers.token || identifiers._reservation_token;
+                        if (!token) continue;
+                        for (const [id, resource] of this.activeResources) {
+                            if ([resource.identifiers.reservation_token, resource.identifiers.token,
+                                resource.identifiers._reservation_token].includes(token)) this.activeResources.delete(id);
+                        }
+                    } catch { /* Incomplete or malformed evidence keeps the lease pending. */ }
+                }
+            }
+        };
+        try {
+            for (const directory of ['tmp', 'ret']) visit(path.join(this.runtimeRoot, directory), 0);
+            this.persistTrackedResources();
+            if (!this.activeResources.size) this.postToWebview({ type: 'resourceUpdate', state: 'idle', text: '资源已释放' });
+        } catch { /* Files may still be changing after a cancelled process. */ }
+    }
+
+    private releaseSucceeded(content: string): boolean {
+        let confirmed = false;
+        let failed = false;
+        const visit = (value: unknown): void => {
+            if (typeof value === 'string') {
+                try { visit(JSON.parse(value)); } catch { /* Text alone cannot confirm a release. */ }
+            } else if (value && typeof value === 'object') {
+                const entry = value as Record<string, unknown>;
+                confirmed ||= entry.success === true;
+                failed ||= entry.success === false || entry.isError === true;
+                Object.values(entry).forEach(visit);
+            }
+        };
+        visit(content);
+        return confirmed && !failed;
+    }
+
     private isResourceReserveTool(name: string): boolean {
-        return /(reserve|allocate|lease|acquire).*?(resource|board|device|dut|farm)|^(reserve|allocate|lease|acquire)[_-]/i.test(name);
+        return /(?:^|[_-])(reserve|allocate|lease|acquire)(?:[_-]|$)/i.test(name);
     }
 
     private isResourceRequest(name: string, value?: unknown): boolean {
@@ -692,7 +949,7 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
         });
 
         try {
-            const result = await this.mcpCleanup.releaseResources(this.configManager.getRepoRoot(), resources);
+            const result = await this.mcpCleanup.releaseResources(this.runtimeRoot || this.configManager.getRepoRoot(), resources);
             if (!result.error && result.released === resources.length) {
                 this.activeResources.clear();
                 this.persistTrackedResources();
@@ -725,6 +982,7 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
             });
         } finally {
             this.cleanupInFlight = false;
+            this.postVersions();
         }
     }
 
@@ -793,13 +1051,11 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
                 Object.entries(resource.identifiers)
                     .filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
             );
-            if (Object.keys(identifiers).length > 0) {
-                this.activeResources.set(resource.id, {
-                    id: resource.id,
-                    toolName: resource.toolName,
-                    identifiers,
-                });
-            }
+            this.activeResources.set(resource.id, {
+                id: resource.id,
+                toolName: resource.toolName,
+                identifiers,
+            });
         }
     }
 
@@ -838,6 +1094,10 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
         ]);
 
         const visit = (item: unknown): void => {
+            if (typeof item === 'string') {
+                try { visit(JSON.parse(item)); } catch { /* A tool may also return plain text. */ }
+                return;
+            }
             if (!item || typeof item !== 'object') return;
             if (Array.isArray(item)) {
                 item.forEach(visit);
@@ -858,7 +1118,8 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
         };
 
         if (typeof value === 'string') {
-            for (const match of value.matchAll(/\b(token|_reservation_token|reservation[_-]?token|lease[_-]?id|resource[_-]?id|reservation[_-]?id|requester[_-]?id|selector_unique|board|board[_-]?id|device|device[_-]?id|dut|slot)\b\s*[:=]\s*([A-Za-z0-9_.:-]+)/gi)) {
+            visit(value);
+            for (const match of value.matchAll(/\b(token|_reservation_token|reservation[_-]?token|lease[_-]?id|resource[_-]?id|reservation[_-]?id|requester[_-]?id|selector_unique|board|board[_-]?id|device|device[_-]?id|dut|slot)\b["']?\s*[:=]\s*["']?([A-Za-z0-9_.:-]+)/gi)) {
                 found[match[1]] = match[2];
             }
         } else {
@@ -881,7 +1142,7 @@ export class WebviewProvider implements vscode.WebviewViewProvider, vscode.Dispo
     }
 
     private scanWorkspaceFiles(): FileEntry[] {
-        const repoRoot = this.configManager.getRepoRoot();
+        const repoRoot = this.runtimeRoot || this.configManager.getRepoRoot();
         const results: FileEntry[] = [];
 
         const addDir = (dir: string, category: string, maxDepth: number) => {

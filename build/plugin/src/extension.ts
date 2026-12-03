@@ -4,7 +4,7 @@ import { ConfigManager } from './config/ConfigManager';
 
 export function activate(context: vscode.ExtensionContext) {
     const configManager = new ConfigManager();
-    const provider = new WebviewProvider(context.extensionUri, configManager, context.workspaceState);
+    const provider = new WebviewProvider(context.extensionUri, configManager, context.workspaceState, context);
 
     context.subscriptions.push(
         provider,

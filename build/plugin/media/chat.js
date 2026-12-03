@@ -5,6 +5,11 @@
         if (vscodeApi) vscodeApi.postMessage(msg);
     }
 
+    document.getElementById('btn-skill-version').onclick = function () { post({ type: 'selectSkill' }); };
+    document.getElementById('btn-skill-rollback').onclick = function () { post({ type: 'rollbackSkill' }); };
+    document.getElementById('btn-plugin-update').onclick = function () { post({ type: 'checkPluginUpdate' }); };
+    document.getElementById('btn-skill-folder').onclick = function () { post({ type: 'openSkillFolder' }); };
+
     // ── Marked setup ──────────────────────────────────────────
     if (typeof marked !== 'undefined') {
         marked.setOptions({
@@ -1129,6 +1134,15 @@
     window.addEventListener('message', function (e) {
         var msg = e.data;
         switch (msg.type) {
+            case 'versionInfo':
+                document.getElementById('btn-skill-version').textContent = 'Skill ' + msg.skill;
+                document.getElementById('btn-skill-version').disabled = msg.busy;
+                document.getElementById('btn-skill-rollback').disabled = msg.busy || !msg.canRollback;
+                document.getElementById('btn-plugin-update').textContent = '插件 ' + msg.plugin;
+                document.getElementById('btn-plugin-update').disabled = msg.busy;
+                document.getElementById('version-status').textContent = msg.status;
+                document.getElementById('btn-skill-folder').title = msg.root;
+                break;
             case 'assistantMarkdownDelta':
                 appendAssistantMarkdown(msg.text);
                 break;

@@ -1510,3 +1510,8 @@ button:disabled { opacity: 0.35; cursor: default; }
         transition-duration: 0.01ms !important;
     }
 }
+
+#version-bar { padding: 6px 12px; border-bottom: 1px solid var(--vscode-panel-border); }
+#version-bar button { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); border: 0; padding: 4px 7px; margin: 2px; cursor: pointer; }
+#version-bar button:disabled { opacity: .5; cursor: default; }
+#version-status { font-size: 11px; color: var(--vscode-descriptionForeground); margin-top: 4px; overflow-wrap: anywhere; }

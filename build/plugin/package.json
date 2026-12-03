@@ -2,7 +2,7 @@
   "name": "firmware-test-agent",
   "displayName": "Firmware Test Agent",
   "description": "VS Code 插件 — OpenCode 驱动的固件测试对话界面",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "publisher": "firmware-team",
   "repository": {
     "type": "git",
@@ -145,5 +145,13 @@
   },
   "overrides": {
     "cross-spawn": "7.1.0"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
   }
 }

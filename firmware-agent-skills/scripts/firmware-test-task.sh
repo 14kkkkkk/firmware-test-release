@@ -295,6 +295,8 @@ stream_test_output_with_progress() {
 RUN_TS="${RUN_TS:-$(date -u +"%Y%m%d-%H%M%S")-$$-$(head -c 3 /dev/urandom | od -An -tx1 | tr -d ' \n')}"
 WORKDIR_LOCAL="${WORKDIR_LOCAL:-$PROJECT_ROOT/tmp/firmware-test-task/$RUN_TS}"
 mkdir -p "$WORKDIR_LOCAL"
+cp -- "$PROJECT_ROOT/skill-version.json" "$WORKDIR_LOCAL/skill-version.json" || exit 1
+if [[ -f "$PROJECT_ROOT/run-context.json" ]]; then cp -- "$PROJECT_ROOT/run-context.json" "$WORKDIR_LOCAL/run-context.json" || exit 1; fi
 PROGRESS_FILE="${PROGRESS_FILE_INPUT:-$WORKDIR_LOCAL/progress.jsonl}"
 STATUS_FILE="${STATUS_FILE_INPUT:-$WORKDIR_LOCAL/status.json}"
 TEST_LOG_FILE="${TEST_LOG_FILE_INPUT:-$WORKDIR_LOCAL/test.log}"

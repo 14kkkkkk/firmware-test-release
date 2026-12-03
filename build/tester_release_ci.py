@@ -65,6 +65,7 @@ def package(version):
         (delivery / "scripts").mkdir()
         shutil.copyfile(ROOT / "scripts/release_user_setup.py", delivery / "scripts/release_user_setup.py")
         shutil.copy2(ROOT / "scripts/install_plugin.py", delivery / "scripts/install_plugin.py")
+        shutil.copy2(ROOT / "scripts/release_channel.py", delivery / "scripts/release_channel.py")
         (delivery / "dist").mkdir()
         shutil.copyfile(vsix, delivery / "dist" / vsix.name)
         for name in ("README.md", "USER_GUIDE.zh-CN.md", ".gitignore"):

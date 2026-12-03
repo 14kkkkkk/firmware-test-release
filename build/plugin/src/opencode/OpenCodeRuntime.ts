@@ -32,6 +32,8 @@ export class OpenCodeRuntime {
     private sessionId: string | null;
     private sessionValidated = false;
     private running = false;
+    private starting?: Promise<string>;
+    private startCancelled = false;
     private activeRunId = 0;
     private streamAbort: AbortController | null = null;
     private runTimeout: NodeJS.Timeout | null = null;
@@ -47,6 +49,11 @@ export class OpenCodeRuntime {
         this.timeoutMs = options.timeoutMs ?? 45 * 60 * 1000;
     }
 
+    async ready(): Promise<void> {
+        const client = await this.service.getClient();
+        await this.ensureSession(client);
+    }
+
     isRunning(): boolean {
         return this.running;
     }
@@ -60,10 +67,9 @@ export class OpenCodeRuntime {
             throw new Error('OpenCode session is already running');
         }
 
-        const client = await this.service.getClient();
-        const sessionId = await this.ensureSession(client);
         const runId = ++this.activeRunId;
         this.running = true;
+        this.startCancelled = false;
         this.currentEmit = emit;
         this.pendingPermissions.clear();
         this.adapter.reset();
@@ -74,6 +80,15 @@ export class OpenCodeRuntime {
         });
 
         try {
+            this.starting = this.service.getClient().then(client => this.ensureSession(client));
+            const sessionId = await this.starting;
+            this.starting = undefined;
+            if (this.startCancelled || runId !== this.activeRunId) {
+                emit({ type: 'done', reason: 'aborted' });
+                this.complete(runId);
+                return completion;
+            }
+            const client = await this.service.getClient();
             const subscription = await client.event.subscribe({
                 query: { directory: this.repoRoot },
                 signal: this.streamAbort.signal,
@@ -102,6 +117,10 @@ export class OpenCodeRuntime {
                 body.agent = options.agent;
             }
 
+            if (this.startCancelled || runId !== this.activeRunId) {
+                this.complete(runId);
+                return completion;
+            }
             await this.request(client.session.promptAsync({
                 path: { id: sessionId },
                 query: { directory: this.repoRoot },
@@ -128,7 +147,7 @@ export class OpenCodeRuntime {
         confirmedPlan?: string,
         priorPlan?: string,
     ): string {
-        const language = 'Always respond in Simplified Chinese (简体中文).';
+        const language = 'Always respond in Simplified Chinese (简体中文). 当前会话的工作目录绑定了选定的 Skill 版本。始终在此目录调用 scripts/ 和 procedures/。inputs/ 指向用户原工作区，保留其配置和自定义输入；测试产物写入当前版本的 tmp/ 或 ret/。';
         if (phase === 'plan') {
             const instructions = [
                 language,
@@ -160,6 +179,11 @@ export class OpenCodeRuntime {
     }
 
     async abort(): Promise<boolean> {
+        this.startCancelled = true;
+        if (this.starting) {
+            try { await this.starting; } catch { return !this.running; }
+            if (!this.running) return true;
+        }
         if (!this.running || !this.sessionId) {
             return false;
         }

@@ -120,6 +120,7 @@ function checkResourceTracking(result, resources = [resource], reason = 'clear')
     '../opencode/OpenCodeConfigAdapter': {},
     '../opencode/OpenCodeService': {},
     '../opencode/OpenCodeRuntime': {},
+    '../versions/VersionManager': {},
   };
   const { WebviewProvider } = loadModule(
     path.join(__dirname, '../src/webview/WebviewProvider.ts'),

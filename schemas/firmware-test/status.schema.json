@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "artifact": "status",
+  "path": ".omx/<workflow>/task-runs/<run-id>/status/<logical-board>.json",
+  "owner": "hardware-runtime-operator",
+  "validator": "scripts/lib/firmware_artifact_validator.py",
+  "required": [
+    "schema_version",
+    "workflow",
+    "logical_board",
+    "board_status",
+    "current_task",
+    "completed_tasks",
+    "total_tasks",
+    "last_event"
+  ],
+  "allowed_board_status": [
+    "running",
+    "shutting_down",
+    "release_requested",
+    "resource_released",
+    "finalize_skipped",
+    "shutdown_failed",
+    "release_hook_failed",
+    "resource_release_failed"
+  ],
+  "notes": [
+    "release_mcp_failed belongs to release-request status, not board_status.",
+    "Cleanup and safe shutdown failures must remain visible."
+  ]
+}

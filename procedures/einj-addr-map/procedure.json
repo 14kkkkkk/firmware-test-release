@@ -1,0 +1,37 @@
+{
+  "schema_version": 2,
+  "id": "einj-addr-map",
+  "workflow": "einj-addr-map",
+  "test_name": "EINJ address map export",
+  "description": "Run ddr-einj.sh on the DUT, capture Hardware Error decode lines, and export them to the address-map workbook sheet3.",
+  "lifecycle_contract": "external",
+  "requires": [
+    "os.exec",
+    "file.push"
+  ],
+  "parameters": {
+    "xlsx_path": {
+      "type": "path",
+      "required": true
+    },
+    "timeout_seconds": {
+      "type": "integer",
+      "default": 3600
+    }
+  },
+  "boot_interactions": [],
+  "steps": [
+    {
+      "id": "run-einj",
+      "action": "host-exec",
+      "argv": [
+        "bash",
+        "${project_root}/scripts/einj-addr-map-test.sh",
+        "${config}",
+        "${workdir}",
+        "${parameters.xlsx_path}"
+      ],
+      "timeout_seconds": "${parameters.timeout_seconds}"
+    }
+  ]
+}

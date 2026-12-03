@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "artifact": "workflow-route",
+  "path": ".omx/firmware-test/workflow-route.json",
+  "owner": "firmware-test-orchestrator",
+  "validator": "scripts/lib/firmware_artifact_validator.py",
+  "required": [
+    "schema_version",
+    "workflow",
+    "entry_skill",
+    "required_agents",
+    "required_skills",
+    "artifacts",
+    "planning_status",
+    "runtime_status"
+  ],
+  "allowed_workflows": [
+    "ddr-stream",
+    "auto-reboot",
+    "dut-safe-poweroff",
+    "result-visualization",
+    "board-farm-resource",
+    "requirement-clarification"
+  ],
+  "status_values": {
+    "planning_status": [
+      "needs-input",
+      "planned",
+      "blocked"
+    ],
+    "runtime_status": [
+      "not-started",
+      "running",
+      "blocked",
+      "complete"
+    ]
+  },
+  "notes": [
+    "The route artifact records the selected workflow before runtime execution.",
+    "Hardware workflows must not start until required downstream artifacts validate."
+  ]
+}
